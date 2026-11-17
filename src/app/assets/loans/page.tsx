@@ -151,8 +151,8 @@ export default async function AssignmentLoansPage({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <table className="w-full min-w-[880px] text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="p-4 text-left">Asset Tag</th>

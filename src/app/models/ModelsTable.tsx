@@ -49,7 +49,8 @@ export default function ModelsTable({
 
   return (
     <>
-      <table className="w-full text-sm">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[820px] text-sm">
         <thead className="bg-slate-50 text-slate-500">
           <tr>
             {isAdmin && <th className="w-10 p-4"></th>}
@@ -172,6 +173,7 @@ export default function ModelsTable({
           )}
         </tbody>
       </table>
+      </div>
 
       {isAdmin && selectedIds.length > 0 && (
         <div className="fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">

@@ -158,7 +158,8 @@ export default async function SuppliesPage({
           </div>
         </form>
 
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+      <table className="w-full min-w-[760px] text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="p-4 text-left">Mã</th>
@@ -262,6 +263,7 @@ export default async function SuppliesPage({
             )}
           </tbody>
         </table>
+      </div>
       </div>
     </AppLayout>
   );

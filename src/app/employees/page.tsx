@@ -119,7 +119,8 @@ export default async function EmployeesPage({
           </div>
         </form>
 
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+      <table className="w-full min-w-[880px] text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="p-4 text-left">Nhân viên</th>
@@ -223,6 +224,7 @@ export default async function EmployeesPage({
             )}
           </tbody>
         </table>
+      </div>
 
         <Pagination
           currentPage={currentPage}

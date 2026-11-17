@@ -111,14 +111,18 @@ export default async function HandoverPhotosPendingPage({
                   <UserRound size={20} />
                 </div>
 
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0">
                   <p className="font-bold text-slate-900">{group.employee.fullName}</p>
                   <p className="text-xs text-slate-500">
                     {group.employee.employeeCode} · {group.items.length} thiết bị chưa có ảnh
                   </p>
+                </div>
+
+                {/* Người cấp phát — căn GIỮA khung để nổi bật, biết báo đúng IT. */}
+                <div className="flex flex-1 justify-center">
                   {group.handedOverBy.length > 0 && (
-                    <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-blue-600">
-                      <UserRound size={12} className="shrink-0" />
+                    <p className="flex items-center gap-1 text-center text-xs font-semibold text-blue-600">
+                      <UserRound size={14} className="shrink-0" />
                       Cấp phát: {group.handedOverBy.join(", ")}
                     </p>
                   )}

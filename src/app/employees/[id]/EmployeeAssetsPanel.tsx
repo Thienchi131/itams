@@ -172,8 +172,8 @@ export default function EmployeeAssetsPanel({
             tên cột khi đã cuộn xuống. Dữ liệu vẫn load đủ (không phân trang) —
             checkbox "chọn tất cả" vẫn chọn đúng toàn bộ, kể cả phần chưa
             cuộn tới. */}
-        <div className="max-h-[560px] overflow-y-auto">
-        <table className="w-full text-sm">
+        <div className="max-h-[560px] overflow-auto">
+        <table className="w-full min-w-[760px] text-sm">
           <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500">
             <tr>
               <th className="w-10 p-4">

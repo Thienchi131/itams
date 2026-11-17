@@ -118,7 +118,8 @@ export default async function SupplyDetailPage({
             </h3>
           </div>
 
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+      <table className="w-full min-w-[680px] text-sm">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
                 <th className="p-4 text-left">Loại</th>
@@ -160,6 +161,7 @@ export default async function SupplyDetailPage({
               )}
             </tbody>
           </table>
+      </div>
         </div>
       </div>
     </AppLayout>
