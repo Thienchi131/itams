@@ -48,14 +48,48 @@
 
 const { createServer } = require("http");
 const { parse } = require("url");
-const next = require("next");
+const fs = require("fs");
+const path = require("path");
 const { PrismaClient } = require("@prisma/client");
 
 const dev = process.env.NODE_ENV !== "production";
 const hostname = process.env.HOSTNAME || "0.0.0.0";
 const port = process.env.PORT ? Number(process.env.PORT) : 3000;
 
-const app = next({ dev, hostname, port });
+// NẠP CẤU HÌNH ĐÃ BUILD (bắt buộc ở production). Image Docker chỉ có thư mục
+// .next/standalone, KHÔNG có next.config.ts → gọi next() trần sẽ chạy với
+// cấu hình MẶC ĐỊNH. Bug thực tế (12/2026): serverActions.bodySizeLimit rơi
+// về 1MB thay vì "100mb" → bổ sung 3+ ảnh bàn giao (~400KB/ảnh) dính
+// "Body exceeded 1 MB limit" (413), iPhone hiện "Minified React error #441".
+// (Header bảo mật vẫn đúng vì Next ghi sẵn vào routes-manifest lúc build.)
+// Làm y hệt server.js Next tự sinh: đọc config từ
+// .next/required-server-files.json, đặt __NEXT_PRIVATE_STANDALONE_CONFIG rồi
+// truyền vào next({ conf }).
+let standaloneConfig;
+if (!dev) {
+  const configFile = path.join(__dirname, ".next", "required-server-files.json");
+  try {
+    standaloneConfig = JSON.parse(fs.readFileSync(configFile, "utf8")).config;
+    process.env.__NEXT_PRIVATE_STANDALONE_CONFIG = JSON.stringify(standaloneConfig);
+    const bodyLimit = standaloneConfig?.experimental?.serverActions?.bodySizeLimit ?? "mặc định 1mb";
+    console.log(`[itams] Đã nạp cấu hình build — serverActions.bodySizeLimit = ${bodyLimit}`);
+  } catch (error) {
+    console.error(
+      `[itams] CẢNH BÁO: không đọc được ${configFile} — Next chạy cấu hình mặc định (upload tối đa 1MB).`,
+      error
+    );
+  }
+}
+
+const next = require("next");
+
+const app = next({
+  dev,
+  hostname,
+  port,
+  dir: __dirname,
+  ...(standaloneConfig ? { conf: standaloneConfig } : {}),
+});
 const handle = app.getRequestHandler();
 const prisma = new PrismaClient();
 

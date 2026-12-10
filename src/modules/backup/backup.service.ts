@@ -6,6 +6,7 @@ import zlib from "node:zlib";
 import crypto from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { createAuditLog } from "@/modules/audit/audit-log.service";
+import { RESET_SEQUENCES_SQL } from "@/modules/backup/reset-sequences";
 
 // Thư mục lưu file backup — bind-mount ra ~/itams/backups trên VPS (xem
 // docker-compose.yml), CHUNG với thư mục mà scripts/backup-db.sh (chạy qua
@@ -331,11 +332,24 @@ export async function restoreFromFile(
     );
   }
 
+  // Dữ liệu đã nạp xong → đồng bộ lại sequence id cho khớp max(id), tránh lỗi
+  // "Unique constraint failed on (id)" khi tạo bản ghi mới sau khôi phục.
+  // Bước này lỗi thì KHÔNG coi cả lần khôi phục là thất bại (dữ liệu đã vào
+  // đủ) — chỉ ghi chú vào audit log để Admin chạy tay
+  // prisma/reset-sequences.ts.
+  let sequenceNote = "Đã đồng bộ sequence id.";
+  try {
+    await runPsqlCommand(env, RESET_SEQUENCES_SQL);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    sequenceNote = `CẢNH BÁO: đồng bộ sequence id lỗi (${message.slice(0, 500)}) — chạy tay: docker compose exec app npx tsx prisma/reset-sequences.ts`;
+  }
+
   await createAuditLog({
     actorName,
     action: "Khôi phục database",
     targetType: "Backup",
-    detail: `Nguồn: ${sourceLabel}. Backup an toàn trước khôi phục: ${safety.name}`,
+    detail: `Nguồn: ${sourceLabel}. Backup an toàn trước khôi phục: ${safety.name}. ${sequenceNote}`,
   });
 
   return { safetyBackup: safety.name };
