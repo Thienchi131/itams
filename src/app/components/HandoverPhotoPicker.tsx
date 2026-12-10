@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Loader2, TriangleAlert, X } from "lucide-react";
+import type { ClipboardEvent, DragEvent } from "react";
+import { Camera, ImagePlus, Loader2, TriangleAlert, X } from "lucide-react";
 import {
   HANDOVER_PHOTO_FIELD,
   HANDOVER_PHOTO_JPEG_QUALITY,
@@ -17,6 +18,12 @@ import {
 // handover-photo.service.ts.
 
 type PickedPhoto = { file: File; url: string };
+
+// Ảnh kéo-thả/dán có thể là file bất kỳ — chỉ nhận ảnh. Một số trình duyệt
+// để trống file.type với HEIC/HEIF nên xét thêm đuôi file.
+function isImageFile(file: File) {
+  return file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
+}
 
 async function loadImage(file: File): Promise<{ image: HTMLImageElement; url: string }> {
   const url = URL.createObjectURL(file);
@@ -85,11 +92,17 @@ export function useHandoverPhotoPicker(maxCount: number) {
   }, []);
 
   const addFiles = useCallback(
-    async (fileList: FileList | null) => {
-      const files = Array.from(fileList ?? []);
-      if (files.length === 0) return;
+    async (fileList: FileList | File[] | null) => {
+      const all = Array.from(fileList ?? []);
+      if (all.length === 0) return;
 
       setError(null);
+
+      const files = all.filter(isImageFile);
+      if (files.length === 0) {
+        setError("Chỉ nhận file ảnh (JPG, PNG, HEIC...).");
+        return;
+      }
 
       const slots = maxCount - photosRef.current.length;
       if (slots <= 0) {
@@ -121,10 +134,13 @@ export function useHandoverPhotoPicker(maxCount: number) {
         }
       }
 
+      const skippedNonImage = all.length - files.length;
       if (failed > 0) {
         setError(
           `Không đọc được ${failed} ảnh — hãy chọn ảnh định dạng JPG/PNG hoặc chụp trực tiếp bằng camera.`
         );
+      } else if (skippedNonImage > 0) {
+        setError(`Đã bỏ qua ${skippedNonImage} file không phải ảnh.`);
       }
 
       setPhotos((prev) => [...prev, ...added]);
@@ -149,7 +165,9 @@ export function useHandoverPhotoPicker(maxCount: number) {
     );
   }, []);
 
-  return { photos, busy, error, maxCount, addFiles, remove, appendTo };
+  const showError = useCallback((message: string) => setError(message), []);
+
+  return { photos, busy, error, maxCount, addFiles, remove, appendTo, showError };
 }
 
 export type HandoverPhotoPickerState = ReturnType<typeof useHandoverPhotoPicker>;
@@ -166,11 +184,79 @@ export default function HandoverPhotoPicker({
   disabled?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const { photos, busy, error, maxCount, addFiles, remove } = picker;
+  const { photos, busy, error, maxCount, addFiles, remove, showError } = picker;
   const canAddMore = photos.length < maxCount;
+  const acceptsInput = canAddMore && !busy && !disabled;
+
+  // Kéo-thả ảnh từ máy tính (Finder/Explorer, desktop, thư mục tải về...)
+  // vào khung này. Đếm lớp dragenter/dragleave vì rê qua phần tử con (ảnh
+  // xem trước, nút) cũng bắn dragleave — tránh viền nhấp nháy.
+  const [dragDepth, setDragDepth] = useState(0);
+  const isDragging = dragDepth > 0;
+
+  function hasFiles(event: DragEvent) {
+    return Array.from(event.dataTransfer.types).includes("Files");
+  }
+
+  function handleDragEnter(event: DragEvent<HTMLDivElement>) {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    setDragDepth((depth) => depth + 1);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!hasFiles(event)) return;
+    // Bắt buộc preventDefault thì trình duyệt mới cho thả (không mở ảnh ra tab mới).
+    event.preventDefault();
+    event.dataTransfer.dropEffect = acceptsInput ? "copy" : "none";
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    if (!hasFiles(event)) return;
+    setDragDepth((depth) => Math.max(0, depth - 1));
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragDepth(0);
+    if (!acceptsInput) return;
+    const files = event.dataTransfer.files;
+    if (files.length === 0) {
+      // Kéo ảnh từ 1 trang web khác thường chỉ mang theo đường link, không
+      // có file — không tải hộ (CSP chặn tải ảnh từ site khác).
+      showError("Không nhận được file ảnh — hãy lưu ảnh về máy rồi kéo file vào (hoặc copy ảnh rồi dán).");
+      return;
+    }
+    void addFiles(files);
+  }
+
+  // Dán ảnh (Ctrl+V / ⌘V) sau khi bấm vào khung — ảnh chụp màn hình, ảnh
+  // copy từ Zalo/Telegram/web... Chỉ bắt khi khung đang được focus để trang
+  // có nhiều khung chọn ảnh (Ảnh chờ bổ sung) không dán nhầm vào tất cả.
+  function handlePaste(event: ClipboardEvent<HTMLDivElement>) {
+    const files = Array.from(event.clipboardData.files);
+    if (files.length === 0) return;
+    event.preventDefault();
+    if (!acceptsInput) return;
+    void addFiles(files);
+  }
 
   return (
-    <div>
+    <div
+      tabIndex={-1}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      onPaste={handlePaste}
+      className={`relative rounded-xl outline-none transition ${
+        isDragging
+          ? acceptsInput
+            ? "bg-blue-50 ring-2 ring-blue-400 ring-offset-2"
+            : "bg-slate-50 ring-2 ring-slate-300 ring-offset-2"
+          : ""
+      }`}
+    >
       <p className="text-xs font-bold text-slate-500">
         {label}{" "}
         <span className="font-medium text-slate-400">
@@ -179,6 +265,11 @@ export default function HandoverPhotoPicker({
       </p>
 
       {hint && <p className="mt-1 text-xs text-slate-400">{hint}</p>}
+      {canAddMore && (
+        <p className="mt-1 hidden text-xs text-slate-400 sm:block">
+          Có thể kéo-thả ảnh vào đây, hoặc bấm vào khung rồi dán (Ctrl+V / ⌘V).
+        </p>
+      )}
 
       <div className="mt-2 flex flex-wrap gap-2">
         {photos.map((photo, index) => (
@@ -240,6 +331,21 @@ export default function HandoverPhotoPicker({
           });
         }}
       />
+
+      {isDragging && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl border-2 border-dashed border-blue-400 bg-white/80 text-sm font-semibold text-blue-600">
+          {acceptsInput ? (
+            <span className="flex items-center gap-2">
+              <ImagePlus size={18} />
+              Thả ảnh vào đây
+            </span>
+          ) : (
+            <span className="text-slate-500">
+              {canAddMore ? "Đang xử lý ảnh, vui lòng chờ..." : `Đã đủ ${maxCount} ảnh`}
+            </span>
+          )}
+        </div>
+      )}
 
       {error && (
         <div className="mt-1.5 flex items-center gap-2 text-xs font-medium text-rose-600">
