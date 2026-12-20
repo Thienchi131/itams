@@ -7,15 +7,21 @@ export default function AppMenuLink({
   href,
   icon,
   label,
+  exclude = [],
 }: {
   href: string;
   icon: React.ReactNode;
   label: string;
+  // Đường dẫn con thuộc mục menu KHÁC (VD /purchase-orders/inbox là mục
+  // "Hàng order về kho", không phải "Order hàng") — không tô sáng mục này.
+  exclude?: string[];
 }) {
   const pathname = usePathname();
 
   const active =
-    href === "/" ? pathname === "/" : pathname.startsWith(href);
+    href === "/"
+      ? pathname === "/"
+      : pathname.startsWith(href) && !exclude.some((path) => pathname.startsWith(path));
 
   return (
     <Link

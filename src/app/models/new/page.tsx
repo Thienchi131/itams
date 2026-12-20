@@ -2,6 +2,7 @@ import AppLayout from "../../components/AppLayout";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/modules/auth/auth.service";
+import { ROLE_ADMIN, ROLE_PURCHASING } from "@/modules/auth/permissions";
 import { createModelAction } from "./actions";
 import SmartSelect from "../[id]/SmartSelect";
 import ModelCodeCategoryFields from "./ModelCodeCategoryFields";
@@ -17,7 +18,8 @@ export default async function NewModelPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  await requireRole(["Admin"]);
+  // Admin + Purchasing (thu mua thêm model cho hàng mới đặt).
+  await requireRole([ROLE_ADMIN, ROLE_PURCHASING]);
 
   const { error } = await searchParams;
 

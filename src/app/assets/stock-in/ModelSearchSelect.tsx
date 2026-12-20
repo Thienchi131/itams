@@ -34,14 +34,17 @@ export default function ModelSearchSelect({
 
   const selected = models.find((model) => String(model.id) === value);
 
+  // Tìm theo TÊN SẢN PHẨM là chính (ít ai nhớ Model Code): tách từ khoá, mỗi
+  // từ phải có trong Brand / Model Name / Loại / Model Code, không cần đúng
+  // thứ tự — VD "macbook 16 m2" vẫn ra "Apple MacBook Pro M2 16inch 32GB/1TB".
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
-    if (!q) return models;
+    if (words.length === 0) return models;
 
     return models.filter((model) => {
-      const haystack = `${model.modelCode ?? ""} ${model.brand} ${model.modelName} ${model.category.name}`.toLowerCase();
-      return haystack.includes(q);
+      const haystack = `${model.brand} ${model.modelName} ${model.category.name} ${model.modelCode ?? ""}`.toLowerCase();
+      return words.every((word) => haystack.includes(word));
     });
   }, [models, query]);
 
@@ -82,10 +85,10 @@ export default function ModelSearchSelect({
       >
         <span
           className={
-            selected ? "font-semibold text-slate-900" : "text-slate-400"
+            selected ? "truncate font-semibold text-slate-900" : "text-slate-400"
           }
         >
-          {selected ? selected.modelCode || selected.modelName : "Chọn Model"}
+          {selected ? `${selected.brand} ${selected.modelName}` : "Chọn Model"}
         </span>
         <ChevronDown size={16} className="shrink-0 text-slate-400" />
       </button>
@@ -102,7 +105,7 @@ export default function ModelSearchSelect({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Tìm theo mã model, tên, brand..."
+                placeholder="Gõ tên sản phẩm, VD: macbook m2 16..."
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-8 pr-3 text-sm outline-none focus:border-blue-400 focus:bg-white"
               />
             </div>
@@ -124,7 +127,13 @@ export default function ModelSearchSelect({
                     : "text-slate-700"
                 }`}
               >
-                {model.modelCode || model.modelName}
+                <span className="block">
+                  {model.brand} {model.modelName}
+                </span>
+                <span className="block text-xs font-normal text-slate-400">
+                  {model.category.name}
+                  {model.modelCode ? ` · ${model.modelCode}` : ""}
+                </span>
               </button>
             ))}
 

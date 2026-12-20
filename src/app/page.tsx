@@ -3,7 +3,7 @@ import NotificationBell from "./components/NotificationBell";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/modules/auth/auth.service";
-import { ROLE_ADMIN, ROLE_IT, ROLE_USER } from "@/modules/auth/permissions";
+import { ROLE_ADMIN, ROLE_IT, ROLE_PURCHASING, ROLE_USER } from "@/modules/auth/permissions";
 import WarehouseFilterSelect from "./components/WarehouseFilterSelect";
 import { scopedWarehouseCount } from "@/lib/warehouse-filter";
 import { truncateSerial } from "@/lib/format";
@@ -92,7 +92,7 @@ export default async function Home({
 }: {
   searchParams: Promise<{ warehouseId?: string; regionId?: string }>;
 }) {
-  const currentUser = await requireRole([ROLE_ADMIN, ROLE_IT, ROLE_USER]);
+  const currentUser = await requireRole([ROLE_ADMIN, ROLE_IT, ROLE_USER, ROLE_PURCHASING]);
   const { warehouseId: warehouseIdParam, regionId: regionIdParam } = await searchParams;
 
   // User bị gán Region chỉ được xem các kho thuộc Region đó — nhưng 1 Region

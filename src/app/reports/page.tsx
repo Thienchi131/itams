@@ -10,7 +10,7 @@ import WarehouseFilterSelect from "../components/WarehouseFilterSelect";
 import { scopedWarehouseCount } from "@/lib/warehouse-filter";
 import ReportPeriodSelect from "./ReportPeriodSelect";
 import LocalDateTime from "../components/LocalDateTime";
-import { PackagePlus, UserCheck, Boxes, Users } from "lucide-react";
+import { PackagePlus, UserCheck, Boxes, Users, FileSpreadsheet } from "lucide-react";
 
 // Trang Báo cáo Nhập - Xuất theo kỳ (Tháng/Năm) — tổng kết trong kỳ đã chọn:
 // (1) nhập kho được những thiết bị gì (theo model + danh sách chi tiết), và
@@ -58,6 +58,11 @@ export default async function ReportsPage({
     regionIdParam
   );
 
+  // Link Xuất Excel giữ nguyên kỳ + bộ lọc kho/khu vực đang xem.
+  const exportQuery = new URLSearchParams({ mode, year: String(year), month: String(month) });
+  if (warehouseIdParam) exportQuery.set("warehouseId", warehouseIdParam);
+  if (regionIdParam) exportQuery.set("regionId", regionIdParam);
+
   const [stockIn, issued] = await Promise.all([
     getStockInReport(period, effectiveWarehouseIds),
     getIssuedReport(period, effectiveWarehouseIds),
@@ -86,6 +91,15 @@ export default async function ReportsPage({
               selectedRegionId={selectedRegion?.id ?? null}
             />
           )}
+
+          {/* Thẻ <a> thường (không dùng next/link) — tải file, không điều hướng trang. */}
+          <a
+            href={`/reports/export?${exportQuery.toString()}`}
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
+          >
+            <FileSpreadsheet size={17} />
+            Xuất Excel
+          </a>
         </div>
       </div>
 

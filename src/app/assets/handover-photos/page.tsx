@@ -141,7 +141,7 @@ export default async function HandoverPhotosPendingPage({
                   <table className="w-full min-w-[720px] text-sm">
                     <thead className="text-slate-500">
                       <tr>
-                        <th className="pb-2 text-left">Asset Tag</th>
+                        <th className="pb-2 text-left">S/N</th>
                         <th className="pb-2 text-left">Model</th>
                         <th className="pb-2 text-left">Kho</th>
                         <th className="pb-2 text-left">Bàn giao</th>
@@ -152,7 +152,10 @@ export default async function HandoverPhotosPendingPage({
                     <tbody>
                       {group.items.map((item) => (
                         <tr key={item.historyId} className="border-t border-slate-100">
-                          <td className="py-3 font-bold text-slate-900">{item.asset.assetTag}</td>
+                          <td className="py-3">
+                            <p className="font-bold text-slate-900">{item.asset.serialNumber}</p>
+                            <p className="text-xs text-slate-400">{item.asset.assetTag}</p>
+                          </td>
                           <td className="py-3">
                             {item.asset.model.brand} {item.asset.model.modelName}
                           </td>
@@ -196,7 +199,7 @@ export default async function HandoverPhotosPendingPage({
                   returnTo={selfHref}
                   devices={group.items.map((item) => ({
                     historyId: item.historyId,
-                    label: `${item.asset.assetTag} — ${item.asset.model.brand} ${item.asset.model.modelName}`,
+                    label: `${item.asset.serialNumber} — ${item.asset.model.brand} ${item.asset.model.modelName}`,
                   }))}
                 />
               </div>

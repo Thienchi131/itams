@@ -27,7 +27,8 @@ function parseAssignmentType(value: FormDataEntryValue | null): AssignmentType |
     value === "LOAN" ||
     value === "WARRANTY_HOLD" ||
     value === "EXCHANGE" ||
-    value === "ADDITIONAL"
+    value === "ADDITIONAL" ||
+    value === "TEST"
     ? value
     : null;
 }

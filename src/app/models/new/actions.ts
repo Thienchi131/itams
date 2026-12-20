@@ -2,6 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/modules/auth/auth.service";
+import { ROLE_ADMIN, ROLE_PURCHASING } from "@/modules/auth/permissions";
+import { createAuditLog } from "@/modules/audit/audit-log.service";
 import { redirect } from "next/navigation";
 import { withFlash } from "@/lib/flash";
 
@@ -48,9 +50,17 @@ async function findOrCreateCategory(name: string) {
   return prisma.assetCategory.create({ data: { name } });
 }
 
-export async function createModelAction(formData: FormData) {
-  await requireRole(["Admin"]);
+type CreateModelResult =
+  | { ok: true; model: { id: number; brand: string; modelName: string; modelCode: string | null; categoryName: string } }
+  | { ok: false; error: "duplicate_model" | "duplicate_code" };
 
+// Logic tạo model DÙNG CHUNG cho trang Thêm Model (createModelAction) và
+// popup Thêm model nhanh ở phiếu Order (quickCreateModelAction) — cùng đọc
+// đúng các field của ModelCodeCategoryFields/SmartSelect, cùng kiểm trùng.
+async function createModelFromForm(
+  formData: FormData,
+  currentUser: { fullName: string; role: { name: string } }
+): Promise<CreateModelResult> {
   // Model Code luôn chuẩn hoá thành CHỮ HOA trước khi lưu (giống Warehouse
   // Code) — vừa nhất quán hiển thị, vừa tránh 2 mã chỉ khác hoa/thường bị
   // coi là khác nhau (VD "ip16pl128" vs "IP16PL128").
@@ -77,8 +87,7 @@ export async function createModelAction(formData: FormData) {
   await saveMasterOption("GPU", gpu);
 
   // AssetModel có ràng buộc unique (brand, modelName) — check trước và
-  // redirect kèm ?error=... thay vì để lỗi P2002 rơi thẳng xuống, làm crash
-  // trang (error boundary) thay vì thông báo gọn cho Admin.
+  // trả mã lỗi thay vì để lỗi P2002 rơi thẳng xuống, làm crash trang.
   // Check trùng brand+modelName KHÔNG phân biệt hoa/thường — trước đây so
   // khớp chính xác từng ký tự (equals mặc định của Prisma), nên "MacBook
   // Pro" và "macbook pro" bị coi là 2 model khác nhau, lọt qua check này rồi
@@ -91,26 +100,24 @@ export async function createModelAction(formData: FormData) {
   });
 
   if (existed) {
-    redirect("/models/new?error=duplicate_model");
+    return { ok: false, error: "duplicate_model" };
   }
 
   // modelCode CŨNG unique riêng ở DB (khác ràng buộc (brand, modelName) ở
   // trên) — 2 model khác brand/tên hoàn toàn vẫn có thể lỡ gõ trùng Model
-  // Code. Trước đây không check riêng cái này, để lọt xuống prisma.create()
-  // ném lỗi P2002 không được bắt, Admin thấy trang lỗi trắng chung chung
-  // thay vì thông báo rõ ràng. Vẫn dùng mode "insensitive" (dù giờ luôn lưu
-  // hoa) để bắt được cả các mã CŨ trong DB từ trước khi có chuẩn hoá này.
+  // Code. Vẫn dùng mode "insensitive" (dù giờ luôn lưu hoa) để bắt được cả
+  // các mã CŨ trong DB từ trước khi có chuẩn hoá này.
   if (modelCode) {
     const existedCode = await prisma.assetModel.findFirst({
       where: { modelCode: { equals: modelCode, mode: "insensitive" } },
     });
 
     if (existedCode) {
-      redirect("/models/new?error=duplicate_code");
+      return { ok: false, error: "duplicate_code" };
     }
   }
 
-  await prisma.assetModel.create({
+  const createdModel = await prisma.assetModel.create({
     data: {
       modelCode: modelCode || null,
       categoryId: category.id,
@@ -125,5 +132,82 @@ export async function createModelAction(formData: FormData) {
     },
   });
 
+  // Model do thu mua tạo — ghi Audit log để Admin rà lại (tránh tạo trùng).
+  if (currentUser.role.name === ROLE_PURCHASING) {
+    await createAuditLog({
+      actorName: currentUser.fullName,
+      action: "Thu mua tạo model",
+      targetType: "AssetModel",
+      targetId: createdModel.id,
+      detail: `${brand} ${modelName}${modelCode ? ` (${modelCode})` : ""} — loại ${categoryName}`,
+    });
+  }
+
+  return {
+    ok: true,
+    model: {
+      id: createdModel.id,
+      brand: createdModel.brand,
+      modelName: createdModel.modelName,
+      modelCode: createdModel.modelCode,
+      categoryName: category.name,
+    },
+  };
+}
+
+export async function createModelAction(formData: FormData) {
+  // Admin + Purchasing (thu mua thêm model cho hàng mới đặt). Sửa/xoá/gộp
+  // model vẫn chỉ Admin (models/actions.ts, models/[id]/actions.ts).
+  const currentUser = await requireRole([ROLE_ADMIN, ROLE_PURCHASING]);
+
+  const result = await createModelFromForm(formData, currentUser);
+  if (!result.ok) {
+    redirect(`/models/new?error=${result.error}`);
+  }
+
   redirect(withFlash("/models", "model_created"));
+}
+
+export type QuickCreateModelResult =
+  | {
+      ok: true;
+      model: { id: number; label: string; modelCode: string | null; category: string };
+    }
+  | { ok: false; error: string };
+
+const QUICK_MODEL_ERRORS: Record<string, string> = {
+  duplicate_model: "Model này (cùng Brand + Model Name) đã có trong danh mục — tìm và chọn model đó.",
+  duplicate_code: "Model Code này đã được dùng bởi 1 model khác.",
+};
+
+/**
+ * Popup "Thêm model" ngay trong phiếu Order — tạo xong trả về model để form
+ * chọn luôn, KHÔNG rời trang (phiếu đang nhập dở không bị mất).
+ * Gọi trực tiếp từ client: lỗi nghiệp vụ trả về { ok:false } (không throw).
+ */
+export async function quickCreateModelAction(formData: FormData): Promise<QuickCreateModelResult> {
+  const currentUser = await requireRole([ROLE_ADMIN, ROLE_PURCHASING]);
+
+  if (
+    !getSmartValue(formData, "category") ||
+    !getSmartValue(formData, "brand") ||
+    !String(formData.get("modelName") || "").trim()
+  ) {
+    return { ok: false, error: "Vui lòng nhập đủ Loại thiết bị, Brand và Model Name." };
+  }
+
+  const result = await createModelFromForm(formData, currentUser);
+  if (!result.ok) {
+    return { ok: false, error: QUICK_MODEL_ERRORS[result.error] ?? "Không tạo được model." };
+  }
+
+  return {
+    ok: true,
+    model: {
+      id: result.model.id,
+      label: `${result.model.brand} ${result.model.modelName}`.trim(),
+      modelCode: result.model.modelCode,
+      category: result.model.categoryName,
+    },
+  };
 }

@@ -83,7 +83,7 @@ export default function ConfirmActionButton({
       )}
 
       {open && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center whitespace-normal bg-black/40 px-4 text-left backdrop-blur-sm">
           <div className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
             <h2 className="text-center text-3xl font-extrabold text-slate-900">
               {confirmTitle}

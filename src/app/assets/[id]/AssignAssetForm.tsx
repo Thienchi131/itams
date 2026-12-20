@@ -32,7 +32,7 @@ type Employee = {
 
 type Accessory = { name: string; quantity: number };
 
-type AssignmentType = "PERMANENT" | "LOAN" | "WARRANTY_HOLD" | "EXCHANGE" | "ADDITIONAL";
+type AssignmentType = "PERMANENT" | "LOAN" | "WARRANTY_HOLD" | "EXCHANGE" | "ADDITIONAL" | "TEST";
 
 // Nhãn + mô tả hạn cảnh báo cho từng loại — giữ đồng bộ với
 // ASSIGNMENT_TYPE_LABEL/ASSIGNMENT_WARNING_DAYS trong asset.helpers.ts (phía
@@ -67,6 +67,11 @@ const ASSIGNMENT_TYPE_OPTIONS: {
     value: "ADDITIONAL",
     label: "Cấp thêm thiết bị cho nhân viên",
     hint: "Nhân viên đã có máy, cấp thêm 1 máy chính thức nữa — không có hạn.",
+  },
+  {
+    value: "TEST",
+    label: "Cấp test",
+    hint: "Cấp thiết bị để nhân viên dùng thử/kiểm tra — không có hạn.",
   },
 ];
 

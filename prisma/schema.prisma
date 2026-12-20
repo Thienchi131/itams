@@ -179,6 +179,7 @@ model Warehouse {
   // phải đặt tên khi có quan hệ thứ 2 cùng cặp model.
   pendingTransferAssets Asset[] @relation("AssetPendingTransfer")
   inventoryAudits InventoryAudit[]
+  purchaseOrderLines PurchaseOrderLine[]
 
   @@index([regionId])
 }
@@ -225,6 +226,7 @@ model AssetModel {
   // nhiều mã (khác màu / thị trường). Quét ở Phiếu nhập kho để tự chọn đúng
   // model thay vì tạo model mới trùng. Chỉ Admin gắn/xoá ở Model Library.
   barcodes       AssetModelBarcode[]
+  purchaseOrderLines PurchaseOrderLine[]
   category       AssetCategory @relation(fields: [categoryId], references: [id])
 
   @@unique([brand, modelName])
@@ -332,10 +334,15 @@ model StockInSlip {
   note        String?
   createdBy   String?
   createdAt   DateTime      @default(now())
+  // Phiếu nhập sinh ra từ 1 dòng Order thu mua (IT nhập S/N) — null với phiếu
+  // nhập tạo tay như trước. SetNull: xoá dòng order không ảnh hưởng phiếu nhập.
+  purchaseOrderLineId Int?
+  purchaseOrderLine   PurchaseOrderLine? @relation(fields: [purchaseOrderLineId], references: [id], onDelete: SetNull)
   items       StockInItem[]
 
   @@index([stockInDate])
   @@index([slipNo])
+  @@index([purchaseOrderLineId])
 }
 
 model StockInItem {
@@ -507,6 +514,7 @@ model Supply {
   updatedAt    DateTime            @updatedAt
   warehouse    Warehouse?          @relation(fields: [warehouseId], references: [id])
   transactions SupplyTransaction[]
+  purchaseOrderLines PurchaseOrderLine[]
 
   @@index([code])
   @@index([name])
@@ -710,6 +718,7 @@ enum AssignmentType {
   // cảnh báo (giống PERMANENT), tách riêng chỉ để thống kê rõ "cấp mới" vs
   // "cấp thêm".
   ADDITIONAL
+  TEST
 }
 
 // Tag gắn cho AssetModel ở Cài đặt > Tag Model — xem ghi chú đầy đủ ở field
@@ -794,4 +803,133 @@ model InventoryAuditParticipant {
 
   @@id([auditId, userId])
   @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// ORDER HÀNG THU MUA (12/2026)
+// Thu mua lên phiếu order (thiết bị theo Model / vật tư) phân bổ vào từng kho
+// -> bấm "Đã nhận hàng" -> IT quản lý kho đó nhập S/N (thiết bị, tạo qua luồng
+// nhập kho chung) hoặc xác nhận số lượng (vật tư). IT có thể "Báo sai lệch" ->
+// phiếu về NEEDS_FIX cho thu mua sửa rồi gửi lại.
+// Giá (unitPrice) CHỈ Admin + Purchasing được xem — mọi truy vấn phía IT phải
+// select tường minh, KHÔNG lấy unitPrice.
+// Các liên kết tới Model/Kho/Vật tư đều SetNull + có cột *Label lưu sẵn tên,
+// để xoá/gộp Model, xoá kho, xoá vật tư (đã có từ trước) không bao giờ bị FK chặn.
+// ---------------------------------------------------------------------------
+
+enum PurchaseOrderStatus {
+  DRAFT      // Nháp — thu mua đang soạn
+  ORDERED    // Đã đặt hàng với NCC
+  RECEIVED   // Thu mua xác nhận hàng đã về -> IT các kho xử lý
+  NEEDS_FIX  // IT báo sai lệch -> chờ thu mua sửa
+  COMPLETED  // Mọi dòng đã nhập đủ
+  CANCELLED
+}
+
+enum PurchaseItemType {
+  ASSET   // Thiết bị có S/N (theo Model Library)
+  SUPPLY  // Vật tư (không S/N, cộng tồn)
+}
+
+model PurchaseOrder {
+  id           Int                 @id @default(autoincrement())
+  orderNo      String              @unique
+  vendorName   String?
+  // Tiền tệ của đơn giá (USD, VND, AED...) — kho ở nhiều nước.
+  currency     String?
+  expectedDate DateTime?
+  status       PurchaseOrderStatus @default(DRAFT)
+  note         String?
+  createdBy    String
+  orderedAt    DateTime?
+  orderedBy    String?
+  receivedAt   DateTime?
+  receivedBy   String?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  cancelledBy  String?
+  // Lý do huỷ phiếu (bắt buộc khi huỷ).
+  cancelReason String?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  lines        PurchaseOrderLine[]
+  bills        PurchaseOrderBill[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model PurchaseOrderLine {
+  id              Int              @id @default(autoincrement())
+  purchaseOrderId Int
+  itemType        PurchaseItemType
+  // ASSET: model đặt mua. SUPPLY: null.
+  modelId         Int?
+  // Tên hiển thị lưu sẵn (model: "Brand ModelName", vật tư: tên vật tư).
+  itemLabel       String
+  // SUPPLY: đơn vị tính (cái, sợi...).
+  unit            String?
+  warehouseId     Int?
+  warehouseLabel  String
+  quantity        Int
+  // Đơn giá — CHỈ Admin/Purchasing xem.
+  unitPrice       Decimal?         @db.Decimal(14, 2)
+  // ASSET: số tháng bảo hành (IT vẫn chỉnh được lúc nhập S/N).
+  warrantyMonths  Int?
+  // Số lượng đã xử lý: ASSET = số S/N đã nhập kho, SUPPLY = số đã cộng tồn.
+  doneQty         Int              @default(0)
+  // SUPPLY: dòng vật tư (ở đúng kho nhận) đã được cộng tồn.
+  supplyId        Int?
+  note            String?
+  // IT báo sai lệch (để trống = không có).
+  issueNote       String?
+  issueReportedBy String?
+  issueReportedAt DateTime?
+  // Thu mua huỷ phần CHƯA nhập của dòng (NCC đổi mã, hết hàng...) khi hàng
+  // đã về: quantity giảm về đúng doneQty, cancelledQty = số đã huỷ. Dòng vẫn
+  // giữ lại để tra cứu; mọi chỗ tính "còn lại" (quantity - doneQty) tự = 0.
+  cancelledQty    Int              @default(0)
+  cancelledAt     DateTime?
+  cancelledBy     String?
+  // Lý do huỷ dòng (bắt buộc khi huỷ).
+  cancelReason    String?
+  // Hạn IT kho phải nhập xong S/N / xác nhận: 2 ngày từ lúc thu mua bấm "Đã
+  // nhận hàng" (hoặc từ lúc gửi lại dòng đã sửa sai lệch / thêm dòng mới khi
+  // hàng đã về). Quá hạn mà còn thiếu -> IT kho đó bị khoá các trang khác cho
+  // tới khi nhập xong (xem AppLayout + countOverdueInboxLines).
+  entryDueAt      DateTime?
+  purchaseOrder   PurchaseOrder    @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  model           AssetModel?      @relation(fields: [modelId], references: [id], onDelete: SetNull)
+  warehouse       Warehouse?       @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  supply          Supply?          @relation(fields: [supplyId], references: [id], onDelete: SetNull)
+  stockInSlips    StockInSlip[]
+
+  @@index([purchaseOrderId])
+  @@index([modelId])
+  @@index([warehouseId])
+  @@index([supplyId])
+}
+
+// Ảnh bill/hoá đơn thu mua chụp/tải lên lúc bấm "Đã nhận hàng" (bắt buộc ≥1).
+// File JPEG đã nén ở uploads/purchase-bills/YYYY/MM/<uuid>.jpg, xem qua
+// /purchase-bills/[id] — CHỈ Admin + Purchasing (bill có giá).
+model PurchaseOrderBill {
+  id              Int           @id @default(autoincrement())
+  purchaseOrderId Int
+  fileName        String
+  sizeBytes       Int
+  uploadedBy      String?
+  createdAt       DateTime      @default(now())
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseOrderId])
+}
+
+// Công tắc bật/tắt tính năng Order (Cài đặt > Order hàng). Mặc định TẮT: chỉ
+// Admin thấy để thử; bật lên thì Purchasing + IT mới thấy.
+model PurchaseOrderSettings {
+  id        Int      @id @default(1)
+  enabled   Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+  updatedBy String?
 }

@@ -1,6 +1,8 @@
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import {
   Home,
   Monitor,
@@ -18,10 +20,19 @@ import {
   ScanLine,
   ImageIcon,
   ClipboardCheck,
+  ShoppingCart,
+  PackageOpen,
 } from "lucide-react";
 
 import { requireLogin } from "@/modules/auth/auth.service";
-import { canAccessMenu, canEditData, ROLE_IT } from "@/modules/auth/permissions";
+import { canAccessMenu, canEditData, ROLE_IT, ROLE_PURCHASING } from "@/modules/auth/permissions";
+import {
+  canUsePurchaseMenu,
+  countNeedsFixOrders,
+  countOverdueInboxLines,
+  countPendingInboxLines,
+  isPurchaseOrderEnabled,
+} from "@/modules/purchase/purchase-order.service";
 import { getHandoverPhotoReminderData } from "@/modules/asset/handover-photo.service";
 import { HANDOVER_PHOTO_DUE_DAYS } from "@/modules/asset/handover-photo.helpers";
 import { logoutAction } from "@/app/logout/actions";
@@ -92,6 +103,33 @@ export default async function AppLayout({
   // hồi thực tế là dễ bỏ sót, cần nổi bật ngang hàng 2 banner ở trên. Cùng
   // lý do như banner luân chuyển phía trên — không chặn Admin không giới
   // hạn nữa, để null tự nghĩa là "thấy hết".
+  // Order hàng thu mua — menu theo role + công tắc Cài đặt (TẮT: chỉ Admin).
+  const purchaseEnabled = await isPurchaseOrderEnabled();
+  const showPurchaseOrders = canUsePurchaseMenu(roleName, "purchaseOrders", purchaseEnabled);
+  const showPurchaseInbox = canUsePurchaseMenu(roleName, "purchaseInbox", purchaseEnabled);
+  // Nhắc việc: IT = dòng hàng order đã về chờ nhập; Thu mua = phiếu kho báo sai lệch.
+  const purchaseInboxCount =
+    showPurchaseInbox && roleName === ROLE_IT
+      ? await countPendingInboxLines(user.regionWarehouseIds)
+      : 0;
+  // KHOÁ CỨNG: IT có dòng hàng order quá 2 ngày chưa nhập S/N (kho mình phụ
+  // trách) -> mọi trang khác đều bị đưa về trang nhập cho tới khi xong (hoặc
+  // báo sai lệch dòng đó). Chỉ chừa các trang /purchase-orders/inbox.
+  const purchaseOverdueCount =
+    showPurchaseInbox && roleName === ROLE_IT
+      ? await countOverdueInboxLines(user.regionWarehouseIds)
+      : 0;
+  if (purchaseOverdueCount > 0) {
+    // Không đọc được đường dẫn (header do middleware.ts gắn) thì KHÔNG chặn —
+    // tránh vòng lặp chuyển trang; banner đỏ bên dưới vẫn hiện.
+    const pathname = (await headers()).get("x-itams-pathname");
+    if (pathname !== null && !pathname.startsWith("/purchase-orders/inbox")) {
+      redirect("/purchase-orders/inbox?locked=1");
+    }
+  }
+  const purchaseNeedsFixCount =
+    showPurchaseOrders && roleName === ROLE_PURCHASING ? await countNeedsFixOrders() : 0;
+
   const rejectedTransfers = (
     await getRecentlyRejectedTransfers(
       user.regionWarehouseIds,
@@ -112,6 +150,8 @@ export default async function AppLayout({
         handoverTotal={handoverPhotoData.myTotal}
         handoverOverdue={handoverPhotoData.myOverdue}
         transferCount={canEditData(roleName) ? pendingTransfers.length : 0}
+        purchaseInboxCount={purchaseInboxCount}
+        purchaseNeedsFixCount={purchaseNeedsFixCount}
       />
       {/* Màn hình hẹp (< lg): sidebar ẩn, mở bằng nút menu. Dùng checkbox +
           peer-checked thuần CSS (không cần JS) — AppMenuLink tự bỏ tick khi
@@ -182,6 +222,23 @@ export default async function AppLayout({
               href="/inventory"
               icon={<ClipboardCheck size={18} />}
               label="Kiểm kê kho"
+            />
+          )}
+
+          {showPurchaseOrders && (
+            <AppMenuLink
+              href="/purchase-orders"
+              icon={<ShoppingCart size={18} />}
+              label="Order hàng"
+              exclude={["/purchase-orders/inbox"]}
+            />
+          )}
+
+          {showPurchaseInbox && (
+            <AppMenuLink
+              href="/purchase-orders/inbox"
+              icon={<PackageOpen size={18} />}
+              label="Hàng order về kho"
             />
           )}
 
@@ -339,6 +396,50 @@ export default async function AppLayout({
               className="shrink-0 rounded-lg bg-violet-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-violet-700"
             >
               Xác nhận ngay
+            </Link>
+          </div>
+        )}
+
+        {purchaseOverdueCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2.5 border-b border-rose-300 bg-rose-600 px-6 py-3 text-white">
+            <TriangleAlert size={18} className="shrink-0" />
+            <p className="text-sm font-bold">
+              Có {purchaseOverdueCount} dòng hàng order đã về quá 2 ngày chưa nhập S/N. Các trang khác bị
+              khoá cho tới khi bạn nhập xong (hoặc &quot;Báo sai lệch&quot; nếu hàng thực tế không khớp).
+            </p>
+          </div>
+        )}
+
+        {purchaseInboxCount > 0 && purchaseOverdueCount === 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-6 py-3">
+            <div className="flex items-center gap-2.5 text-blue-700">
+              <PackageOpen size={18} className="shrink-0" />
+              <p className="text-sm font-semibold">
+                Có {purchaseInboxCount} dòng hàng order đã về kho bạn, chờ nhập S/N / xác nhận số lượng.
+              </p>
+            </div>
+            <Link
+              href="/purchase-orders/inbox"
+              className="shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-blue-700"
+            >
+              Nhập ngay
+            </Link>
+          </div>
+        )}
+
+        {purchaseNeedsFixCount > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-6 py-3">
+            <div className="flex items-center gap-2.5 text-rose-700">
+              <ShoppingCart size={18} className="shrink-0" />
+              <p className="text-sm font-semibold">
+                Có {purchaseNeedsFixCount} phiếu order bị kho báo sai lệch, cần bạn sửa lại.
+              </p>
+            </div>
+            <Link
+              href="/purchase-orders?status=NEEDS_FIX"
+              className="shrink-0 rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-rose-700"
+            >
+              Sửa ngay
             </Link>
           </div>
         )}

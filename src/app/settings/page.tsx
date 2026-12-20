@@ -12,6 +12,7 @@ import {
   ClipboardList,
   Activity,
   Tags,
+  ShoppingCart,
 } from "lucide-react";
 import { requireRole } from "@/modules/auth/auth.service";
 import { ROLE_ADMIN } from "@/modules/auth/permissions";
@@ -62,6 +63,12 @@ export default async function SettingsPage() {
           title="Import Excel"
           desc="Bật/tắt tính năng import tài sản từ file Excel"
           href="/settings/import"
+        />
+        <SettingCard
+          icon={<ShoppingCart />}
+          title="Order hàng (thu mua)"
+          desc="Bật/tắt tính năng thu mua lên phiếu order, IT kho nhập S/N khi hàng về"
+          href="/settings/purchase-orders"
         />
         <SettingCard
           icon={<KeyRound />}

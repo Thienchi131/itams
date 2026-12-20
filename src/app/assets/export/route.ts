@@ -5,7 +5,7 @@ import type { NextRequest } from "next/server";
 export async function GET(request: NextRequest) {
   // Export chỉ đọc dữ liệu, không ghi/sửa gì — mở cho cả User (viewer), vẫn
   // tôn trọng đúng phạm vi Region/Kho của họ như mọi truy vấn khác bên dưới.
-  const currentUser = await requireRole(["Admin", "IT", "User"]);
+  const currentUser = await requireRole(["Admin", "IT", "User", "Purchasing"]);
 
   const searchParams = request.nextUrl.searchParams;
   const requestedWarehouseId = searchParams.get("warehouseId");

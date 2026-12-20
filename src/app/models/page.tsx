@@ -1,7 +1,7 @@
 import AppLayout from "../components/AppLayout";
 import { getAssetModels } from "@/modules/models/model.service";
 import { requireLogin } from "@/modules/auth/auth.service";
-import { ROLE_ADMIN } from "@/modules/auth/permissions";
+import { ROLE_ADMIN, canCreateModel } from "@/modules/auth/permissions";
 import ModelsTable from "./ModelsTable";
 import Link from "next/link";
 import { Plus, Search, TriangleAlert, CheckCircle2 } from "lucide-react";
@@ -22,6 +22,8 @@ export default async function ModelsPage({
 }) {
   const currentUser = await requireLogin();
   const isAdmin = currentUser.role.name === ROLE_ADMIN;
+  // Thêm model: Admin + Purchasing (thu mua tạo model cho hàng mới đặt).
+  const canCreate = canCreateModel(currentUser.role.name);
 
   const { q, error, success } = await searchParams;
   const models = await getAssetModels(q);
@@ -36,7 +38,7 @@ export default async function ModelsPage({
           </p>
         </div>
 
-        {isAdmin && (
+        {canCreate && (
           <Link
             href="/models/new"
             className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:shadow-md"

@@ -36,7 +36,12 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  const response = NextResponse.next();
+  // Truyền đường dẫn trang đang mở cho Server Component (AppLayout dùng để
+  // khoá IT quá hạn nhập S/N, chỉ chừa trang nhập). Luôn GHI ĐÈ — client tự
+  // gửi header này cũng bị thay bằng giá trị thật.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-itams-pathname", pathname);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
 
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("Pragma", "no-cache");
