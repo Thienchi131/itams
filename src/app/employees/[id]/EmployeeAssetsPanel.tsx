@@ -164,7 +164,7 @@ export default function EmployeeAssetsPanel({
             <button
               type="button"
               onClick={() => setModal("assign")}
-              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-sm font-bold text-white hover:shadow-md"
+              className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-bold text-white hover:shadow-md"
             >
               + Cấp thiết bị
             </button>

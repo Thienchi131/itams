@@ -231,3 +231,28 @@ export function formatMoney(value: number | string | null | undefined): string {
 export function normalizeSupplyName(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, " ");
 }
+
+// Tiền tệ trên phiếu order — danh sách cố định theo các nước công ty đang có kho.
+export const PURCHASE_CURRENCIES = [
+  { code: "USD", label: "USD — Đô la Mỹ" },
+  { code: "AED", label: "AED — Dirham UAE (Dubai)" },
+  { code: "PHP", label: "PHP — Peso Philippines" },
+  { code: "THB", label: "THB — Baht Thái Lan" },
+  { code: "KHR", label: "KHR — Riel Campuchia" },
+  { code: "AMD", label: "AMD — Dram Armenia" },
+  { code: "GEL", label: "GEL — Lari Georgia" },
+  { code: "BDT", label: "BDT — Taka Bangladesh" },
+] as const;
+
+/**
+ * Chuẩn hoá tiền tệ gửi lên. Nhận mã trong danh sách; mã cũ ngoài danh sách
+ * (phiếu tạo trước khi có dropdown) chỉ được giữ nguyên khi trùng giá trị cũ.
+ */
+export function normalizePurchaseCurrency(raw: string, previous: string | null = null): string | null {
+  const code = raw.trim().toUpperCase();
+  if (!code) return null;
+  if (PURCHASE_CURRENCIES.some((c) => c.code === code)) return code;
+  if (previous && code === previous.toUpperCase()) return previous;
+  return "invalid";
+}
+

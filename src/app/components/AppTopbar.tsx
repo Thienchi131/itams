@@ -32,7 +32,7 @@ export default function AppTopbar({
 
   return (
     <header
-      className={`sticky top-0 z-10 flex h-16 items-center gap-4 bg-[#f4f8fc]/90 px-6 backdrop-blur ${
+      className={`sticky top-0 z-10 flex h-16 items-center gap-4 bg-[#f6f7fb]/90 px-6 backdrop-blur ${
         showSearch ? "justify-between" : "justify-end"
       }`}
     >

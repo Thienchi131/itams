@@ -78,7 +78,7 @@ export default async function UserDetailPage({
 
   <Link
     href={`/users/${user.id}/password`}
-    className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3 font-semibold text-white"
+    className="inline-flex items-center gap-2 rounded-2xl bg-teal-700 px-5 py-3 font-semibold text-white"
   >
     <KeyRound size={18} />
     Đổi mật khẩu
@@ -117,7 +117,7 @@ export default async function UserDetailPage({
           />
         </div>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm">
           <h2 className="mb-6 text-xl font-bold text-slate-900">
             Thông tin tài khoản
           </h2>
@@ -189,7 +189,7 @@ function SummaryCard({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
       <div
         className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${theme[color]}`}
       >

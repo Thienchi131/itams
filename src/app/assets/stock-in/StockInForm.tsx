@@ -442,7 +442,7 @@ export default function StockInForm({
         </div>
       )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm">
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-100 text-blue-600">
             <PackagePlus size={24} />
@@ -605,7 +605,7 @@ export default function StockInForm({
         return (
           <section
             key={line.key}
-            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+            className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm"
           >
             <div className="mb-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -911,7 +911,7 @@ export default function StockInForm({
         <div className="flex gap-3">
           <Link
             href="/assets"
-            className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-2 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             <X size={18} />
             Hủy
@@ -934,7 +934,7 @@ export default function StockInForm({
                 ? "Vui lòng sửa các Serial Number bị trùng trước khi lưu"
                 : undefined
             }
-            className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:shadow-md disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
+            className="inline-flex items-center gap-2 rounded-2xl bg-teal-700 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:shadow-md disabled:cursor-not-allowed disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none"
           >
             <Save size={18} />
             {isPending ? "Đang lưu..." : "Lưu phiếu nhập"}

@@ -31,7 +31,7 @@ export default async function ActivityPage({
   return (
     <AppLayout>
       <div className="mb-6">
-        <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">Lịch sử thay đổi</h2>
+        <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Lịch sử thay đổi</h2>
         <p className="mt-1 text-slate-500">
           Toàn bộ <span className="font-bold text-slate-900">{total}</span>{" "}
           thay đổi thiết bị trên hệ thống
@@ -47,7 +47,7 @@ export default async function ActivityPage({
         )}
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
         <div className="divide-y divide-slate-100">
           {histories.map((history) => {
             const fromEmployee = employees.find(

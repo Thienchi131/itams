@@ -6,7 +6,6 @@ import AssetSearchBox from "@/modules/asset/components/AssetSearchBox";
 import ExportAssetsModal from "./ExportAssetsModal";
 import WarehouseFilterSelect from "../components/WarehouseFilterSelect";
 import { scopedWarehouseCount } from "@/lib/warehouse-filter";
-import StatusFilterSelect from "./StatusFilterSelect";
 import TeamFilterSelect from "./TeamFilterSelect";
 import CategoryFilterSelect from "./CategoryFilterSelect";
 import BrandFilterSelect from "./BrandFilterSelect";
@@ -266,7 +265,7 @@ export default async function AssetsPage({
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">Quản lý tài sản</h2>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Thiết bị</h1>
           <p className="mt-1 text-slate-500">
             Tổng cộng <span className="font-bold text-slate-900">{total}</span> thiết bị
           </p>
@@ -422,8 +421,29 @@ export default async function AssetsPage({
 </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="ui-rise overflow-hidden rounded-3xl bg-white shadow-sm">
         <div className="space-y-4 border-b border-slate-100 p-5">
+          <AssetSearchBox />
+
+          {/* Lọc nhanh theo trạng thái — thay cho ô chọn Trạng thái cũ. */}
+          <div className="flex flex-wrap gap-2">
+            {[{ value: null, label: "Tất cả" }, ...STATUS_FILTER_OPTIONS].map((option) => {
+              const on = (status ?? null) === option.value;
+              return (
+                <Link
+                  key={option.label}
+                  href={{ pathname: "/assets", query: option.value ? { ...queryWithoutStatus, status: option.value } : queryWithoutStatus }}
+                  aria-current={on ? "true" : undefined}
+                  className={`inline-flex min-h-8 items-center rounded-full px-3.5 text-[13px] font-semibold ${
+                    on ? "bg-slate-900 text-white" : "bg-slate-50 text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  {option.label}
+                </Link>
+              );
+            })}
+          </div>
+
           <div className="flex flex-wrap items-center gap-2.5">
             {(!regionWarehouseIds ||
               scopedWarehouseCount(allRegions, unassignedWarehouses) > 1) && (
@@ -434,11 +454,6 @@ export default async function AssetsPage({
                 selectedRegionId={selectedRegion?.id ?? null}
               />
             )}
-
-            <StatusFilterSelect
-              statusOptions={STATUS_FILTER_OPTIONS}
-              selectedStatus={status ?? null}
-            />
 
             <TeamFilterSelect teams={teams} selectedTeamId={selectedTeamId} />
 
@@ -469,16 +484,13 @@ export default async function AssetsPage({
               />
             </div>
           </div>
-
-          <AssetSearchBox />
         </div>
 
         <table className="w-full table-fixed text-sm">
-          <thead className="bg-slate-50 text-slate-500">
+          <thead className="text-[13px] text-slate-500">
             <tr>
-              <th className="w-[11%] p-4 text-left">Asset Tag</th>
-              <th className="w-[10%] p-4 text-left">Serial</th>
-              <th className="w-[17%] p-4 text-left">Thiết bị</th>
+              <th className="w-[16%] p-4 text-left font-semibold">S/N · Asset tag</th>
+              <th className="w-[22%] p-4 text-left font-semibold">Thiết bị</th>
               <th className="w-[5%] whitespace-nowrap px-1 py-4 text-center text-xs">Adapter</th>
               <th className="w-[5%] whitespace-nowrap px-1 py-4 text-center text-xs">Cáp</th>
               <th className="w-[9%] p-4 text-left">Người dùng</th>
@@ -500,13 +512,10 @@ export default async function AssetsPage({
               return (
                 <tr
                   key={asset.id}
-                  className="border-t border-slate-100 transition hover:bg-blue-50/40"
+                  className="border-t border-slate-100 hover:bg-slate-50"
                 >
-                  <td className="break-words p-4 align-top font-bold text-slate-900">
-                    {asset.assetTag}
-                  </td>
                   <td
-                    className="break-all p-4 align-top text-slate-600"
+                    className="break-all p-4 align-top"
                     title={
                       asset.serialNumber &&
                       asset.serialNumber.length > SERIAL_MAX_LENGTH
@@ -514,9 +523,15 @@ export default async function AssetsPage({
                         : undefined
                     }
                   >
-                    {truncateSerial(asset.serialNumber)}
+                    <Link
+                      href={`/assets/${asset.id}?returnTo=${encodeURIComponent(returnTo)}`}
+                      className="font-bold text-slate-900 hover:text-teal-700"
+                    >
+                      {asset.serialNumber ? truncateSerial(asset.serialNumber) : asset.assetTag}
+                    </Link>
+                    <span className="block text-xs text-slate-500">{asset.assetTag}</span>
                   </td>
-                  <td className="break-words p-4 align-top font-medium">
+                  <td className="break-words p-4 align-top font-medium text-slate-700">
                     {asset.model.brand} {asset.model.modelName}
                   </td>
 
@@ -578,7 +593,7 @@ export default async function AssetsPage({
                   <td className="py-4 pl-4 pr-6 text-right align-top">
                     <Link
                       href={`/assets/${asset.id}?returnTo=${encodeURIComponent(returnTo)}`}
-                      className="inline-flex items-center gap-2 rounded-xl border border-blue-200 px-3 py-2 font-semibold text-blue-600 hover:bg-blue-50"
+                      className="inline-flex items-center gap-2 rounded-xl bg-slate-100 px-3 py-2 font-semibold text-slate-800 hover:bg-slate-200"
                     >
                       <Eye size={16} />
                       Xem
@@ -590,7 +605,7 @@ export default async function AssetsPage({
 
             {assets.length === 0 && (
               <tr>
-                <td colSpan={10} className="p-8 text-center text-slate-500">
+                <td colSpan={9} className="p-8 text-center text-slate-500">
                   Không tìm thấy tài sản phù hợp
                 </td>
               </tr>
@@ -617,12 +632,12 @@ function hasAccessory(accessories: { name: string }[], keyword: string) {
 
 function AccessoryCheck({ checked }: { checked: boolean }) {
   return checked ? (
-    <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-      <Check size={18} strokeWidth={3} />
+    <span aria-label="Có" className="inline-flex h-7 w-7 items-center justify-center rounded-[10px] bg-emerald-50 text-emerald-600">
+      <Check size={15} strokeWidth={3} />
     </span>
   ) : (
-    <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-rose-100 text-rose-600">
-      <X size={18} strokeWidth={3} />
+    <span aria-label="Không" className="inline-flex h-7 w-7 items-center justify-center rounded-[10px] bg-slate-50 text-slate-300">
+      <X size={15} strokeWidth={3} />
     </span>
   );
 } 

@@ -17,6 +17,8 @@ export type ChecklistItem = {
   confirmedAt: string | null;
   confirmedBy: string | null;
   hasPhoto: boolean;
+  // Máy thuộc model gắn tag Backup (hàng dự phòng) — chỉ để nhận biết.
+  isBackup: boolean;
   // Ghi chú khi thiết bị đã đổi trạng thái/rời kho sau lúc tạo đợt.
   changedNote: string | null;
 };
@@ -118,7 +120,7 @@ export default function InventoryChecklist({
   ];
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
       <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
           {tabs.map((tab) => (
@@ -181,13 +183,18 @@ export default function InventoryChecklist({
               )}
 
               <div className="min-w-0 flex-1">
-                <p className="font-bold text-slate-900">
+                <p className="flex flex-wrap items-center gap-2 font-bold text-slate-900">
                   {item.assetId ? (
                     <a href={`/assets/${item.assetId}`} className="hover:text-blue-600">
                       {item.assetTag}
                     </a>
                   ) : (
                     item.assetTag
+                  )}
+                  {item.isBackup && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                      Backup
+                    </span>
                   )}
                 </p>
                 <p className="text-sm text-slate-600">{item.modelLabel}</p>

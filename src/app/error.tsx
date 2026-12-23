@@ -29,7 +29,7 @@ export default function GlobalError({
         <TriangleAlert size={28} />
       </div>
       <h1 className="text-xl font-bold text-slate-900">Đã có lỗi xảy ra</h1>
-      <p className="max-w-md text-sm text-slate-500">
+      <p className="max-h-60 max-w-xl overflow-auto break-words whitespace-pre-wrap text-sm text-slate-500 [overflow-wrap:anywhere]">
         {error.message || "Có lỗi không xác định. Vui lòng thử lại, nếu vẫn còn liên hệ Admin."}
       </p>
       <div className="mt-2 flex gap-3">

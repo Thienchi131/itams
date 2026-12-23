@@ -22,5 +22,7 @@ export async function setPurchaseOrderEnabledAction(formData: FormData) {
     targetType: "PurchaseOrderSettings",
   });
 
+  // Bật/tắt từ công tắc trên trang Cài đặt -> quay lại đúng trang đó.
+  if (formData.get("returnTo") === "/settings") redirect("/settings");
   redirect(`/settings/purchase-orders?success=${enabled ? "enabled" : "disabled"}`);
 }

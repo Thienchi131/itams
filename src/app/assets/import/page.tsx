@@ -35,7 +35,7 @@ export default async function ImportAssetsPage({
             Quay lại
           </Link>
 
-          <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-white p-12 text-center">
+          <div className="flex flex-col items-center gap-3 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-12 text-center">
             <CircleSlash size={32} className="text-slate-300" />
             <p className="text-lg font-bold text-slate-700">
               Tính năng Import Excel đang bị tắt
@@ -138,7 +138,7 @@ export default async function ImportAssetsPage({
         )}
 
         <ImportForm action={importAssetsAction}>
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm">
             <h2 className="mb-5 text-xl font-bold">Upload file Excel</h2>
 
             <input

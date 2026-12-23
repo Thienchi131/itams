@@ -101,7 +101,7 @@ export default async function LiquidationPage({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
           <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
             <CheckCircle2 size={20} />
           </div>
@@ -138,7 +138,7 @@ export default async function LiquidationPage({
         </Link>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
         <table className="w-full min-w-[1000px] text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>

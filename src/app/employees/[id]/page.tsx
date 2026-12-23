@@ -132,7 +132,7 @@ export default async function EmployeeDetailPage({
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm">
             <h2 className="mb-6 text-xl font-bold text-slate-900">
               Thông tin nhân viên
             </h2>
@@ -241,7 +241,7 @@ export default async function EmployeeDetailPage({
           )}
         </div>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm">
           <h2 className="mb-5 text-xl font-bold text-slate-900">
             Timeline
           </h2>
@@ -303,7 +303,7 @@ function SummaryCard({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
       <div
         className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${theme[color]}`}
       >

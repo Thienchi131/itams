@@ -89,7 +89,7 @@ export default function TeamFilterSelect({
       </button>
 
       {open && (
-        <div className="absolute z-20 mt-2 w-72 rounded-2xl border border-slate-200 bg-white shadow-xl">
+        <div className="absolute z-20 mt-2 w-72 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 shadow-xl">
           <div className="border-b border-slate-100 p-2">
             <div className="relative">
               <Search

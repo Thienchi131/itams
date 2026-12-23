@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { withFlash } from "@/lib/flash";
 import { assertWarehouseScope, requireRole } from "@/modules/auth/auth.service";
-import { ROLE_ADMIN, ROLE_IT } from "@/modules/auth/permissions";
+import { ROLE_ADMIN } from "@/modules/auth/permissions";
 import { createAuditLog } from "@/modules/audit/audit-log.service";
 import {
   INVENTORY_SCOPE_LABEL,
@@ -29,7 +29,9 @@ export async function createInventoryAuditAction(
   _prevState: InventoryActionState,
   formData: FormData
 ): Promise<InventoryActionState> {
-  const currentUser = await requireRole(["Admin", "IT"]);
+  // Chỉ Admin được TẠO đợt kiểm kê. IT chỉ thực hiện (chụp xác nhận, hoàn
+  // tất) những đợt mà Admin đã chọn họ tham gia.
+  const currentUser = await requireRole([ROLE_ADMIN]);
 
   const warehouseId = Number(formData.get("warehouseId"));
   const scope = parseInventoryScope(formData.get("scope"));
@@ -51,7 +53,7 @@ export async function createInventoryAuditAction(
   }
 
   // IT tham gia kiểm kê — chỉ những IT này (cùng Admin) thấy và thao tác
-  // được đợt. Người tạo là IT thì luôn được thêm vào. Validate lại ở server:
+  // được đợt. Validate lại ở server:
   // chỉ nhận IT có phạm vi kho bao gồm kho này.
   const eligible =
     (await getEligibleInventoryUsersByWarehouse([warehouseId])).get(warehouseId) ?? [];
@@ -62,9 +64,7 @@ export async function createInventoryAuditAction(
       .map((value) => Number(value))
       .filter((value) => Number.isInteger(value) && value > 0)
   );
-  if (currentUser.role.name === ROLE_IT) participantIds.add(currentUser.id);
-
-  if ([...participantIds].some((id) => !eligibleIds.has(id) && id !== currentUser.id)) {
+  if ([...participantIds].some((id) => !eligibleIds.has(id))) {
     return { error: "Danh sách IT tham gia không hợp lệ, vui lòng tải lại trang." };
   }
   if (participantIds.size === 0) {

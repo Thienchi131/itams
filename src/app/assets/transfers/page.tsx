@@ -73,7 +73,7 @@ export default async function PendingTransfersPage({
         </p>
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
         <table className="w-full min-w-[960px] text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>

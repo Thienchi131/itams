@@ -96,7 +96,12 @@ export async function getAssets(
       model: {
         ...(categoryId ? { categoryId } : {}),
         ...(brand ? { brand } : {}),
-        ...(modelTag ? { tag: modelTag } : {}),
+        // "OK" = không phải backup: gồm cả model chưa gắn tag (tag trống).
+        ...(modelTag === "OK"
+          ? { OR: [{ tag: "OK" as const }, { tag: null }] }
+          : modelTag
+            ? { tag: modelTag }
+            : {}),
       },
     }),
   };

@@ -48,9 +48,9 @@ export default function RejectedTransferBanner({
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-6 py-3">
-      <div className="flex items-start gap-2.5 text-amber-700">
-        <RotateCcw size={18} className="mt-0.5 shrink-0" />
+    <div className="ui-rise mx-4 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-3.5 py-3 ring-1 ring-inset ring-amber-100 sm:mx-5">
+      <div className="flex items-center gap-3 text-amber-800">
+        <span className="ui-pulse flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white"><RotateCcw size={18} /></span>
 
         <p className="text-sm font-semibold">
           Có {items.length} thiết bị bị kho đích từ chối nhận, đã được trả về
@@ -74,7 +74,7 @@ export default function RejectedTransferBanner({
       <button
         type="button"
         onClick={handleDismiss}
-        className="shrink-0 rounded-lg bg-amber-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-amber-700"
+        className="inline-flex min-h-9 shrink-0 items-center rounded-xl bg-amber-600 px-3.5 text-[13px] font-bold text-white hover:bg-amber-700"
       >
         Đã xem
       </button>

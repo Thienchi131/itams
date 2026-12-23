@@ -8,7 +8,7 @@ export default async function ScanPage() {
   return (
     <AppLayout>
       <div className="mb-5">
-        <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">Quét mã thiết bị</h2>
+        <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Quét mã thiết bị</h2>
         <p className="mt-1 text-slate-500">
           Quét tem QR hoặc mã vạch serial để mở nhanh trang thiết bị.
         </p>

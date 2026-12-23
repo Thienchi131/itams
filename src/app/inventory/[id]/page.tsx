@@ -75,6 +75,7 @@ export default async function InventoryAuditPage({
       confirmedAt: item.confirmedAt?.toISOString() ?? null,
       confirmedBy: item.confirmedBy,
       hasPhoto: Boolean(item.photoFileName),
+      isBackup: item.asset?.model.tag === "BACKUP",
       changedNote,
     };
   });
@@ -160,7 +161,7 @@ export default async function InventoryAuditPage({
       </div>
 
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
           <p className="text-sm font-semibold text-slate-500">Tổng thiết bị</p>
           <p className="mt-1 text-2xl font-extrabold text-slate-900">{total}</p>
         </div>

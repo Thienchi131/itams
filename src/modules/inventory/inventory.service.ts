@@ -214,7 +214,14 @@ export async function getInventoryAuditDetail(auditId: number) {
         orderBy: { assetTag: "asc" },
         include: {
           asset: {
-            select: { id: true, status: true, warehouseId: true, liquidatedAt: true },
+            select: {
+              id: true,
+              status: true,
+              warehouseId: true,
+              liquidatedAt: true,
+              // Model gắn tag Backup -> hiện nhãn "Backup" trong danh sách kiểm kê.
+              model: { select: { tag: true } },
+            },
           },
         },
       },

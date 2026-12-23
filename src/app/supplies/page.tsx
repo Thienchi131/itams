@@ -98,7 +98,7 @@ export default async function SuppliesPage({
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">Vật tư</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Vật tư</h2>
           <p className="mt-1 text-slate-500">
             Hàng tiêu hao tính theo số lượng (cáp sạc, adapter, chuột, bàn phím...)
             {lowStockCount > 0 && (
@@ -123,7 +123,7 @@ export default async function SuppliesPage({
           {canEdit && (
             <Link
               href="/supplies/new"
-              className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:shadow-md"
+              className="inline-flex items-center gap-2 rounded-2xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:shadow-md"
             >
               <Plus size={18} />
               Thêm vật tư
@@ -132,7 +132,7 @@ export default async function SuppliesPage({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
         <form className="border-b border-slate-100 p-5">
           {/* Giữ nguyên bộ lọc kho/khu vực đang chọn khi tìm kiếm — form GET
               chỉ gửi field bên trong nó, không tự giữ query string cũ. */}

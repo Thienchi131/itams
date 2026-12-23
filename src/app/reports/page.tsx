@@ -104,7 +104,7 @@ export default async function ReportsPage({
       </div>
 
       <div className="mb-8 grid grid-cols-1 gap-5 sm:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
           <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
             <PackagePlus size={20} />
           </div>
@@ -116,7 +116,7 @@ export default async function ReportsPage({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
           <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
             <UserCheck size={20} />
           </div>
@@ -131,12 +131,15 @@ export default async function ReportsPage({
 
       {/* NHẬP KHO — tổng hợp theo model */}
       <section className="mb-8">
-        <h3 className="mb-3 flex items-center gap-2 text-lg font-bold text-slate-900">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
           <Boxes size={18} className="text-emerald-600" />
           Nhập kho theo model
         </h3>
+          <SectionExport href={`/reports/export?${exportQuery.toString()}&section=byModel`} />
+        </div>
 
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
           {/* max-h-[570px] ~ vừa đủ hiển thị 10 dòng dữ liệu (mỗi dòng
               ~52px) + phần header — nhiều hơn thì tự cuộn riêng bên trong
               khung này thay vì kéo dài cả trang, tránh trang quá dài khi xem
@@ -181,9 +184,12 @@ export default async function ReportsPage({
 
       {/* NHẬP KHO — danh sách chi tiết */}
       <section className="mb-8">
-        <h3 className="mb-3 text-lg font-bold text-slate-900">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-lg font-bold text-slate-900">
           Danh sách thiết bị đã nhập
         </h3>
+          <SectionExport href={`/reports/export?${exportQuery.toString()}&section=stockInItems`} />
+        </div>
 
         {/* Thống kê SL theo Loại phiếu — tổng nhanh Mua mới/Thu hồi của kỳ
             đang xem, khỏi phải tự đếm dòng trong bảng dài bên dưới. */}
@@ -201,7 +207,7 @@ export default async function ReportsPage({
           </div>
         )}
 
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
           <div className="max-h-[570px] overflow-y-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500">
@@ -269,12 +275,15 @@ export default async function ReportsPage({
 
       {/* CẤP PHÁT — tổng hợp theo nhân viên */}
       <section className="mb-8">
-        <h3 className="mb-3 flex items-center gap-2 text-lg font-bold text-slate-900">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900">
           <Users size={18} className="text-blue-600" />
           Cấp phát theo nhân viên
         </h3>
+          <SectionExport href={`/reports/export?${exportQuery.toString()}&section=byEmployee`} />
+        </div>
 
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
           <div className="max-h-[570px] overflow-y-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500">
@@ -313,9 +322,12 @@ export default async function ReportsPage({
 
       {/* CẤP PHÁT — danh sách chi tiết */}
       <section>
-        <h3 className="mb-3 text-lg font-bold text-slate-900">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-lg font-bold text-slate-900">
           Danh sách thiết bị đã cấp phát
         </h3>
+          <SectionExport href={`/reports/export?${exportQuery.toString()}&section=issuedItems`} />
+        </div>
 
         {/* Thống kê SL theo Lý do cấp phát — cùng kiểu tóm tắt với bảng
             "Danh sách thiết bị đã nhập" ở trên. */}
@@ -333,7 +345,7 @@ export default async function ReportsPage({
           </div>
         )}
 
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
           <div className="max-h-[570px] overflow-y-auto">
             <table className="w-full text-sm">
               <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500">
@@ -393,5 +405,18 @@ export default async function ReportsPage({
         </div>
       </section>
     </AppLayout>
+  );
+}
+
+// Nút xuất riêng từng bảng — cùng kỳ + bộ lọc kho đang xem.
+function SectionExport({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-emerald-50 px-3 text-[13px] font-bold text-emerald-700 ring-1 ring-inset ring-emerald-100 hover:bg-emerald-100"
+    >
+      <FileSpreadsheet size={15} />
+      Xuất Excel mục này
+    </a>
   );
 }

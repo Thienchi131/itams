@@ -35,7 +35,7 @@ export default function ReturnAssetModal({
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
             <h3 className="text-xl font-semibold">Xác nhận thu hồi thiết bị</h3>
 
             <p className="mt-2 text-sm text-slate-500">

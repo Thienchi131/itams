@@ -271,7 +271,7 @@ export default function EditAssetForm({
       <div className="mt-6 flex justify-end gap-3">
         <Link
           href={`/assets/${asset.id}`}
-          className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="inline-flex items-center gap-2 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           <X size={18} />
           Hủy
@@ -280,7 +280,7 @@ export default function EditAssetForm({
         <button
           type="submit"
           disabled={isPending}
-          className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-2xl bg-teal-700 px-6 py-3 text-sm font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Save size={18} />
           {isPending ? "Đang lưu..." : "Lưu thay đổi"}

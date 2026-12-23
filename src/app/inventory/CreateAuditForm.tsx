@@ -12,6 +12,7 @@ type WarehouseOption = {
   id: number;
   label: string;
   inStock: number;
+  backupInStock: number;
   pendingLiquidation: number;
   // IT có phạm vi kho bao gồm kho này — được phép chọn tham gia kiểm kê.
   itUsers: ItUser[];
@@ -97,7 +98,11 @@ export default function CreateAuditForm({
       {count !== null && (
         <p className={`text-sm font-medium ${count > 0 ? "text-slate-600" : "text-rose-600"}`}>
           {count > 0
-            ? `Danh sách kiểm kê sẽ gồm ${count} thiết bị hiện có trong kho này.`
+            ? `Danh sách kiểm kê sẽ gồm ${count} thiết bị hiện có trong kho này${
+                scope === "IN_STOCK" && selected && selected.backupInStock > 0
+                  ? ` (gồm ${selected.backupInStock} máy backup, có nhãn "Backup" trong danh sách)`
+                  : ""
+              }.`
             : "Kho này hiện không có thiết bị nào thuộc hạng mục đã chọn."}
         </p>
       )}

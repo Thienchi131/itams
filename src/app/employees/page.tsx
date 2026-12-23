@@ -45,7 +45,7 @@ export default async function EmployeesPage({
     <AppLayout>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
+          <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Quản lý nhân viên
           </h2>
           <p className="mt-1 text-slate-500">
@@ -66,7 +66,7 @@ export default async function EmployeesPage({
         {canEdit && (
           <Link
             href="/employees/new"
-            className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:shadow-md"
+            className="inline-flex items-center gap-2 rounded-2xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:shadow-md"
           >
             <Plus size={18} />
             Thêm nhân viên
@@ -102,7 +102,7 @@ export default async function EmployeesPage({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
         <form className="border-b border-slate-100 p-5">
           <div className="relative">
             <Search

@@ -1,6 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { CHANGE_FIELDS, describeChanges, type ChangeSet } from "@/modules/asset/change-request.helpers";
+import { toChangeSnapshot } from "@/modules/asset/change-request.service";
 import { requireLogin, assertWarehouseScope } from "@/modules/auth/auth.service";
 import { ROLE_ADMIN } from "@/modules/auth/permissions";
 import { redirect } from "next/navigation";
@@ -77,9 +79,7 @@ export async function updateAssetAction(
     return { error: "Serial Number này đã được dùng bởi thiết bị khác." };
   }
 
-  await prisma.asset.update({
-    where: { id },
-    data: {
+  const editData = {
       assetTag,
       serialNumber,
       modelId,
@@ -91,8 +91,35 @@ export async function updateAssetAction(
       actualScreen: textOrNull(formData.get("actualScreen")),
       actualGpu: textOrNull(formData.get("actualGpu")),
       note: textOrNull(formData.get("note")),
-    },
-  });
+  };
+  // Ghi lại cũ -> mới (đặc biệt S/N) để sau này còn truy được máy từng mang
+  // thông tin gì — trước đây sửa tay không để lại dấu vết.
+  const before = toChangeSnapshot({ ...asset, accessories: [] });
+  const editChanges: ChangeSet = {};
+  for (const field of CHANGE_FIELDS) {
+    if (!(field in editData)) continue; // form Admin không sửa phụ kiện
+    const to = editData[field as keyof typeof editData];
+    if (before[field] !== to) editChanges[field] = { from: before[field], to };
+  }
+
+  await prisma.asset.update({ where: { id }, data: editData });
+
+
+  if (Object.keys(editChanges).length > 0) {
+    const summary = describeChanges(editChanges, (mid) =>
+      mid === model.id ? `${model.brand} ${model.modelName}` : `#${mid}`
+    );
+    await prisma.assetHistory.create({
+      data: { assetId: id, action: "UPDATE", note: `Admin sửa thông tin: ${summary}`.slice(0, 2000), createdBy: currentUser.fullName },
+    });
+    await createAuditLog({
+      actorName: currentUser.fullName,
+      action: "Sửa thông tin thiết bị",
+      targetType: "Asset",
+      targetId: id,
+      detail: `${asset.assetTag} (${asset.serialNumber}) — ${summary}`,
+    });
+  }
 
   // Bảo hành (Admin sửa/xoá — VD IT nhập nhầm máy thu hồi cũ thành mua mới).
   const removeWarranty = formData.get("removeWarranty") === "on";

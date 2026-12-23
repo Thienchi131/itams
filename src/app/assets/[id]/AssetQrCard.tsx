@@ -25,7 +25,7 @@ export default function AssetQrCard({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
       <h3 className="mb-4 text-base font-bold text-slate-900">
         QR Code thiết bị
       </h3>

@@ -9,6 +9,7 @@ import {
   canCancelPurchaseOrder,
   canEditPurchaseOrder,
   computeEntryDueAt,
+  normalizePurchaseCurrency,
   parsePurchaseLines,
   statusAfterProgress,
   type PurchaseLineInput,
@@ -61,9 +62,18 @@ export async function savePurchaseOrderAction(
   const orderIdRaw = Number(formData.get("orderId"));
   const orderId = Number.isInteger(orderIdRaw) && orderIdRaw > 0 ? orderIdRaw : null;
   const vendorName = String(formData.get("vendorName") || "").trim().slice(0, 200);
-  const currency = String(formData.get("currency") || "").trim().toUpperCase().slice(0, 10);
+  const currencyRaw = String(formData.get("currency") || "");
   const note = String(formData.get("note") || "").trim().slice(0, 2000);
   const expectedDate = parseDateOnly(formData.get("expectedDate"));
+
+  // Mã cũ ngoài danh sách chỉ giữ được khi sửa đúng phiếu đang mang mã đó.
+  const previousCurrency = orderId
+    ? (await prisma.purchaseOrder.findUnique({ where: { id: orderId }, select: { currency: true } }))?.currency ?? null
+    : null;
+  const currency = normalizePurchaseCurrency(currencyRaw, previousCurrency);
+  if (currency === "invalid") {
+    return { error: "Tiền tệ không hợp lệ — chọn trong danh sách." };
+  }
 
   if (expectedDate === "invalid") {
     return { error: "Ngày dự kiến hàng về không hợp lệ." };
@@ -309,7 +319,7 @@ export async function placePurchaseOrderAction(formData: FormData) {
     targetId: orderId,
     detail: result.orderNo,
   });
-  redirect(withFlash(`/purchase-orders/${orderId}`, "purchase_order_placed"));
+  redirect(withFlash(afterUrl(formData, orderId), "purchase_order_placed"));
 }
 
 /**

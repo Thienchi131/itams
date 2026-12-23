@@ -24,5 +24,7 @@ export async function setImportEnabledAction(formData: FormData) {
     targetType: "ImportSettings",
   });
 
+  // Bật/tắt từ công tắc trên trang Cài đặt -> quay lại đúng trang đó.
+  if (formData.get("returnTo") === "/settings") redirect("/settings");
   redirect(`/settings/import?success=${enabled ? "enabled" : "disabled"}`);
 }

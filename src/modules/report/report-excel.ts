@@ -34,14 +34,29 @@ function addTable(
   return ws;
 }
 
+// Xuất riêng 1 mục của trang Báo cáo (nút "Xuất Excel" cạnh từng bảng).
+// Không truyền = xuất cả file 5 sheet như trước.
+export const REPORT_SECTIONS = {
+  byModel: { sheet: "Nhập theo model", file: "NhapTheoModel" },
+  stockInItems: { sheet: "DS đã nhập", file: "DSDaNhap" },
+  byEmployee: { sheet: "Cấp phát theo NV", file: "CapPhatTheoNV" },
+  issuedItems: { sheet: "DS đã cấp phát", file: "DSDaCapPhat" },
+} as const;
+export type ReportSection = keyof typeof REPORT_SECTIONS;
+
+export function parseReportSection(value: string | null): ReportSection | null {
+  return value && value in REPORT_SECTIONS ? (value as ReportSection) : null;
+}
+
 export async function buildReportWorkbook(input: {
   period: ReportPeriod;
   scopeLabel: string;
   stockIn: StockInReport;
   issued: IssuedReport;
   exportedBy: string;
+  section?: ReportSection | null;
 }): Promise<Buffer> {
-  const { period, scopeLabel, stockIn, issued, exportedBy } = input;
+  const { period, scopeLabel, stockIn, issued, exportedBy, section } = input;
   const wb = new ExcelJS.Workbook();
   wb.creator = "ITAMS";
   wb.created = new Date();
@@ -162,6 +177,13 @@ export async function buildReportWorkbook(input: {
       note: h.note ?? "",
     }))
   );
+
+  if (section) {
+    const keep = REPORT_SECTIONS[section].sheet;
+    for (const ws of [...wb.worksheets]) {
+      if (ws.name !== keep) wb.removeWorksheet(ws.id);
+    }
+  }
 
   const out = await wb.xlsx.writeBuffer();
   return Buffer.from(out);

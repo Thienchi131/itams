@@ -14,7 +14,7 @@ export default function GoogleLoginButton() {
       <button
         type="button"
         onClick={() => setNote(true)}
-        className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+        className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-2xl border-[1.5px] border-slate-200 bg-white px-4 text-[15px] font-bold text-slate-800 transition hover:bg-slate-50"
       >
         <svg width="18" height="18" viewBox="0 0 48 48">
           <path

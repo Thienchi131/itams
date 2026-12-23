@@ -51,7 +51,7 @@ export default async function PurchaseOrderDetailPage({
   // Tóm tắt thiết bị của phiếu theo tình trạng hiện tại.
   const assetSummary = [
     { label: "Trong kho", count: assets.filter((a) => a.status === "IN_STOCK").length, style: "bg-emerald-100 text-emerald-700" },
-    { label: "Đang sử dụng", count: assets.filter((a) => a.status === "ASSIGNED").length, style: "bg-blue-100 text-blue-700" },
+    { label: "Đang sử dụng", count: assets.filter((a) => a.status === "ASSIGNED").length, style: "bg-sky-100 text-sky-700" },
     { label: "Đang luân chuyển", count: assets.filter((a) => a.status === "IN_TRANSIT").length, style: "bg-violet-100 text-violet-700" },
     { label: "Bảo trì", count: assets.filter((a) => a.status === "REPAIR").length, style: "bg-orange-100 text-orange-700" },
     { label: "Thanh lý", count: assets.filter((a) => a.status === "RETIRED").length, style: "bg-slate-200 text-slate-700" },
@@ -177,7 +177,7 @@ export default async function PurchaseOrderDetailPage({
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
         <table className="w-full min-w-[1000px] text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
@@ -310,7 +310,7 @@ export default async function PurchaseOrderDetailPage({
       </div>
 
       {assets.length > 0 && (
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <section className="mt-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
           <div className="flex flex-wrap items-center justify-between gap-3 p-5 pb-3">
             <h3 className="text-sm font-bold text-slate-800">
               Thiết bị của phiếu ({assets.length}) — đang ở đâu
@@ -383,7 +383,7 @@ export default async function PurchaseOrderDetailPage({
       )}
 
       {order.bills.length > 0 && (
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="mt-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
             <ReceiptText size={16} className="text-blue-600" />
             Ảnh bill / hoá đơn ({order.bills.length})
@@ -406,7 +406,7 @@ export default async function PurchaseOrderDetailPage({
         </section>
       )}
 
-      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="mt-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
         <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
           <CheckCircle2 size={16} className="text-blue-600" />
           Lịch sử phiếu

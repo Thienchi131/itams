@@ -139,7 +139,7 @@ export default function EmployeeSelect({
 
       {/* Dropdown */}
       {open && (
-        <div className="max-h-80 overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
+        <div className="max-h-80 overflow-y-auto rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 shadow-xl">
           {filtered.length === 0 ? (
             <div className="p-6 text-center text-sm text-slate-500">
               Không tìm thấy nhân viên

@@ -37,7 +37,7 @@ export default async function AuditLogPage({
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
         <div className="divide-y divide-slate-100">
           {logs.map((log) => (
             <div key={log.id} className="flex items-start justify-between gap-6 p-5">

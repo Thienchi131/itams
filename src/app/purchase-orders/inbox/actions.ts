@@ -121,6 +121,7 @@ export async function enterPurchaseSerialsAction(
 
   const hasAdapter = formData.get("hasAdapter") === "on";
   const hasCable = formData.get("hasCable") === "on";
+  let stillRemaining = 0;
 
   try {
     const line = await loadLineForIt(lineId, currentUser.regionWarehouseIds);
@@ -183,6 +184,7 @@ export async function enterPurchaseSerialsAction(
         data: { doneQty: { increment: serials.length } },
       });
       await finishProgress(tx, order, line.id, serials.length);
+      stillRemaining = remainingQty(fresh) - serials.length;
     });
   } catch (error) {
     if (error instanceof InboxError) return { error: error.message };
@@ -193,7 +195,10 @@ export async function enterPurchaseSerialsAction(
     throw error;
   }
 
-  redirect(withFlash("/purchase-orders/inbox", "purchase_serials_entered"));
+  // Còn thiếu -> ở lại đúng dòng này để nhập tiếp; đủ rồi mới về danh sách.
+  redirect(
+    withFlash(stillRemaining > 0 ? `/purchase-orders/inbox/${lineId}` : "/purchase-orders/inbox", "purchase_serials_entered")
+  )
 }
 
 /**

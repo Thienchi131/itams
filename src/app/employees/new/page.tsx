@@ -40,7 +40,7 @@ export default async function NewEmployeePage({
         )}
 
         <form action={createEmployeeAction}>
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <section className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm">
             <h2 className="mb-6 text-xl font-bold text-slate-900">
               Thông tin nhân viên
             </h2>
@@ -97,7 +97,7 @@ export default async function NewEmployeePage({
           <div className="mt-6 flex justify-end gap-3">
             <Link
               href="/employees"
-              className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-2 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               <X size={18} />
               Hủy
@@ -106,7 +106,7 @@ export default async function NewEmployeePage({
             <SubmitButton
               icon={<Save size={18} />}
               pendingText="Đang lưu..."
-              className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm"
+              className="inline-flex items-center gap-2 rounded-2xl bg-teal-700 px-6 py-3 text-sm font-semibold text-white shadow-sm"
             >
               Lưu nhân viên
             </SubmitButton>

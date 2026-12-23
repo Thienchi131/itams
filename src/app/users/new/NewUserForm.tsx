@@ -60,7 +60,7 @@ export default function NewUserForm({
         </div>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-8 shadow-sm">
         <div className="grid grid-cols-2 gap-5">
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-700">

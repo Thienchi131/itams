@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireLogin } from "@/modules/auth/auth.service";
 import { resolveWarehouseFilter } from "@/modules/warehouse/warehouse.service";
 import { getIssuedReport, getStockInReport, resolvePeriod } from "@/modules/report/report.service";
-import { buildReportWorkbook } from "@/modules/report/report-excel";
+import { buildReportWorkbook, parseReportSection, REPORT_SECTIONS } from "@/modules/report/report-excel";
 
 // Xuất Excel trang Báo cáo Nhập - Xuất — đọc ĐÚNG các tham số như
 // reports/page.tsx (mode/year/month/warehouseId/regionId) và đi qua
@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
   const year = Number(params.get("year")) || now.getFullYear();
   const month = Number(params.get("month")) || now.getMonth() + 1;
   const period = resolvePeriod(mode, year, month);
+  const section = parseReportSection(params.get("section"));
 
   const { selectedWarehouseId, selectedRegion, effectiveWarehouseIds } = await resolveWarehouseFilter(
     currentUser.regionWarehouseIds,
@@ -46,6 +47,7 @@ export async function GET(request: NextRequest) {
     stockIn,
     issued,
     exportedBy: currentUser.fullName,
+    section,
   });
 
   const periodPart = mode === "month" ? `${year}-${String(month).padStart(2, "0")}` : `${year}`;
@@ -53,7 +55,7 @@ export async function GET(request: NextRequest) {
   return new Response(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="ITAMS_BaoCao_NhapXuat_${periodPart}${scopePart}.xlsx"`,
+      "Content-Disposition": `attachment; filename="ITAMS_BaoCao_${section ? REPORT_SECTIONS[section].file : "NhapXuat"}_${periodPart}${scopePart}.xlsx"`,
       "Cache-Control": "no-store",
     },
   });

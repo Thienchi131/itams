@@ -58,7 +58,7 @@ function SpecCard({
   sub: string;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-4 shadow-sm">
       <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-600">
         {icon}
       </div>

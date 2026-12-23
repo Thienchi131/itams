@@ -49,11 +49,18 @@ export default function AssetSearchBox() {
   }
 
   return (
-    <input
-      value={keyword}
-      onChange={handleChange}
-      className="w-full rounded-lg border px-4 py-3 text-sm"
-      placeholder="Tìm theo Asset Tag, Serial, thiết bị hoặc người dùng..."
-    />
+    <label className="flex min-h-11 items-center gap-3 rounded-xl bg-slate-50 px-5 ring-1 ring-inset ring-slate-200 focus-within:bg-white focus-within:ring-2 focus-within:ring-teal-400">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#14b8a6" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="M20 20l-3.5-3.5" />
+      </svg>
+      <input
+        value={keyword}
+        onChange={handleChange}
+        type="search"
+        className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
+        placeholder="Tìm theo S/N, Asset Tag, tên máy hoặc người dùng..."
+      />
+    </label>
   );
 }

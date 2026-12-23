@@ -18,7 +18,7 @@ export default async function RegisterKeyPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
       <div className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">Đăng ký YubiKey</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Đăng ký YubiKey</h1>
         <p className="mt-2 text-slate-500">
           Từ nay ITAMS dùng <span className="font-semibold">YubiKey</span> làm cách xác thực 2 lớp
           chính. Tài khoản <span className="font-semibold">{user.fullName}</span> cần đăng ký key trước

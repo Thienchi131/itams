@@ -6,6 +6,7 @@ import {
   canCancelPurchaseOrder,
   canEditPurchaseOrder,
   formatMoney,
+  normalizePurchaseCurrency,
   normalizeSupplyName,
   parsePurchaseLines,
   parseUnitPrice,
@@ -134,3 +135,13 @@ test("isEntryOverdue: chỉ khoá khi quá hạn + còn thiếu + không bị b�
   assert.equal(isEntryOverdue({ ...base, orderStatus: "CANCELLED" }, after), false);
   assert.equal(isEntryOverdue({ ...base, quantity: 1, doneQty: 1 }, after), false); // dòng đã huỷ phần còn lại
 });
+
+test("tiền tệ phiếu order: chỉ nhận mã trong danh sách", () => {
+  assert.equal(normalizePurchaseCurrency("aed"), "AED");
+  assert.equal(normalizePurchaseCurrency(" BDT "), "BDT");
+  assert.equal(normalizePurchaseCurrency(""), null);
+  assert.equal(normalizePurchaseCurrency("VND"), "invalid");
+  // Phiếu cũ đang mang mã ngoài danh sách -> sửa phiếu vẫn giữ được
+  assert.equal(normalizePurchaseCurrency("VND", "VND"), "VND");
+});
+

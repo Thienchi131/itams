@@ -25,7 +25,7 @@ export default async function NewUserPage() {
   return (
     <AppLayout>
       <div className="mb-8">
-        <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
+        <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">
           Thêm User
         </h2>
 

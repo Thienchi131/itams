@@ -216,7 +216,7 @@ export default function NotificationBellClient({
             right: panelPos.right,
             width: panelPos.width,
           }}
-          className="z-20 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+          className="z-20 overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 shadow-xl"
         >
           <div className="border-b border-slate-100 p-4">
             <p className="font-bold text-slate-900">Thay đổi thiết bị</p>

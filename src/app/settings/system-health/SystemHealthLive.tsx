@@ -78,7 +78,7 @@ export default function SystemHealthLive({ initial }: { initial: SystemHealth })
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-500">
+      <div className="flex items-center justify-between rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-4 text-sm text-slate-500">
         <span className="inline-flex items-center gap-2">
           <Activity size={16} className="text-emerald-500" />
           {error ?? "Tự động cập nhật mỗi 5 giây"}
@@ -89,7 +89,7 @@ export default function SystemHealthLive({ initial }: { initial: SystemHealth })
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm sm:grid-cols-2">
         <UsageBar
           label="CPU Load (1 phút)"
           percent={(health.loadAvg1 / health.cpuCores) * 100}
@@ -127,7 +127,7 @@ export default function SystemHealthLive({ initial }: { initial: SystemHealth })
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm sm:grid-cols-5">
         <div>
           <div className="text-xs font-semibold uppercase text-slate-400">VPS Uptime</div>
           <div className="mt-1 text-sm font-bold text-slate-900">{formatUptime(health.uptimeSeconds)}</div>

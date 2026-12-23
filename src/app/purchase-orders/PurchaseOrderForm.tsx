@@ -6,6 +6,7 @@ import SubmitButton from "@/app/components/SubmitButton";
 import {
   formatMoney,
   normalizeSupplyName,
+  PURCHASE_CURRENCIES,
   PURCHASE_LINE_MAX_QTY,
   PURCHASE_WARRANTY_OPTIONS,
   type PurchaseItemTypeValue,
@@ -146,20 +147,24 @@ export default function PurchaseOrderForm({
       {order && <input type="hidden" name="orderId" value={order.id} />}
       <input type="hidden" name="linesJson" value={linesJson} />
 
-      <section className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid gap-4 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
         <label className="block">
           <span className="mb-1.5 block text-xs font-bold text-slate-500">Nhà cung cấp</span>
           <input name="vendorName" defaultValue={order?.vendorName ?? ""} maxLength={200} className="input-style" placeholder="VD: FPT, Apple Store..." />
         </label>
         <label className="block">
           <span className="mb-1.5 block text-xs font-bold text-slate-500">Tiền tệ</span>
-          <input
-            name="currency"
-            defaultValue={order?.currency || "USD"}
-            className="input-style uppercase"
-            placeholder="USD, VND, AED..."
-            maxLength={10}
-          />
+          <select name="currency" defaultValue={order?.currency || "USD"} className="input-style">
+            {PURCHASE_CURRENCIES.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.label}
+              </option>
+            ))}
+            {/* Phiếu cũ nhập tay mã khác — vẫn hiện để không mất giá trị khi sửa */}
+            {order?.currency && !PURCHASE_CURRENCIES.some((c) => c.code === order.currency) && (
+              <option value={order.currency}>{order.currency} (cũ)</option>
+            )}
+          </select>
         </label>
         <label className="block">
           <span className="mb-1.5 block text-xs font-bold text-slate-500">Ngày dự kiến hàng về</span>
@@ -204,7 +209,7 @@ export default function PurchaseOrderForm({
           const selectedWarehouse = warehouses.find((w) => w.id === line.warehouseId) ?? null;
 
           return (
-            <div key={line.key} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <div key={line.key} className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-4 shadow-sm sm:p-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-bold text-slate-400">#{index + 1}</span>
@@ -407,7 +412,7 @@ export default function PurchaseOrderForm({
           )}
           <SubmitButton
             pending={isPending}
-            className="rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-bold text-white shadow-sm hover:shadow-md"
+            className="rounded-2xl bg-teal-700 px-6 py-3 text-sm font-bold text-white shadow-sm hover:shadow-md"
           >
             {order ? "Lưu phiếu" : "Tạo phiếu (Nháp)"}
           </SubmitButton>
@@ -491,7 +496,7 @@ function ModelPicker({
         <Search size={16} className="shrink-0 text-slate-400" />
       </button>
       {open && !disabled && (
-        <div className="absolute z-30 mt-1 w-full min-w-[320px] rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+        <div className="absolute z-30 mt-1 w-full min-w-[320px] rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-2 shadow-xl">
           <input
             autoFocus
             value={query}
@@ -584,7 +589,7 @@ function SupplyPicker({
         className="input-style"
       />
       {open && !disabled && results.length > 0 && (
-        <ul className="absolute z-30 mt-1 max-h-72 w-full min-w-[320px] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+        <ul className="absolute z-30 mt-1 max-h-72 w-full min-w-[320px] overflow-y-auto rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-2 shadow-xl">
           {results.map((s) => (
             <li key={s.key}>
               <button

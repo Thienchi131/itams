@@ -22,7 +22,7 @@ export default function ChangePasswordForm({ userId }: { userId: number }) {
         </div>
       )}
 
-      <section className="max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="max-w-2xl rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm">
         <div className="space-y-5">
           <Field label="Password mới">
             <input
@@ -65,7 +65,7 @@ export default function ChangePasswordForm({ userId }: { userId: number }) {
       <div className="mt-6 flex justify-end gap-3">
         <Link
           href={`/users/${userId}`}
-          className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="inline-flex items-center gap-2 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           <X size={18} />
           Hủy
@@ -74,7 +74,7 @@ export default function ChangePasswordForm({ userId }: { userId: number }) {
         <button
           type="submit"
           disabled={isPending}
-          className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-2xl bg-teal-700 px-6 py-3 text-sm font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Save size={18} />
           {isPending ? "Đang lưu..." : "Lưu mật khẩu"}

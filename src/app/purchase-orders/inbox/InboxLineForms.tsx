@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useCallback, useMemo, useState } from "react";
-import { Plus, ScanLine, TriangleAlert, X } from "lucide-react";
+import { ClipboardList, Plus, ScanLine, TriangleAlert, X } from "lucide-react";
 import SubmitButton from "@/app/components/SubmitButton";
 import SerialScannerModal from "@/app/assets/stock-in/SerialScannerModal";
 import { checkDuplicateSerialsAction } from "@/app/assets/stock-in/actions";
@@ -13,7 +13,6 @@ import {
 } from "./actions";
 
 const SERIAL_MAX_LENGTH = 16;
-const INITIAL_ROWS = 10;
 
 function ErrorText({ state }: { state: InboxFormState }) {
   if (!state?.error) return null;
@@ -39,10 +38,12 @@ export function SerialEntryForm({
   isApple: boolean;
   defaultWarrantyMonths: number | null;
 }) {
-  const [serials, setSerials] = useState<string[]>(() =>
-    Array.from({ length: Math.min(remaining, INITIAL_ROWS) }, () => "")
-  );
+  // Hiện ĐỦ số ô bằng số còn phải nhập (SL dòng đã giới hạn ở phiếu order).
+  const [serials, setSerials] = useState<string[]>(() => Array.from({ length: remaining }, () => ""));
   const [scanOpen, setScanOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [listText, setListText] = useState("");
+  const [listNote, setListNote] = useState<string | null>(null);
   const [state, formAction, isPending] = useActionState<InboxFormState, FormData>(
     enterPurchaseSerialsAction,
     null
@@ -83,6 +84,33 @@ export function SerialEntryForm({
       });
       return next;
     });
+  }
+
+  const listParts = listText
+    .split(/[\n\r,;\t]+/)
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+
+  // Dán cả danh sách (VD 27 S/N copy từ Excel) -> điền lần lượt vào các ô trống.
+  function applyList() {
+    const free = serials.filter((s) => s.trim() === "").length;
+    const used = listParts.slice(0, free);
+    setSerials((prev) => {
+      const next = [...prev];
+      let k = 0;
+      for (let i = 0; i < next.length && k < used.length; i++) {
+        if (next[i].trim() === "") next[i] = used[k++].slice(0, SERIAL_MAX_LENGTH);
+      }
+      return next;
+    });
+    const extra = listParts.length - used.length;
+    setListNote(
+      extra > 0
+        ? `Đã điền ${used.length} S/N. Bỏ qua ${extra} S/N cuối vì dòng này chỉ còn ${free} ô trống.`
+        : `Đã điền ${used.length} S/N vào các ô.`
+    );
+    setListText("");
+    setListOpen(false);
   }
 
   const addScanned = useCallback(
@@ -137,15 +165,63 @@ export function SerialEntryForm({
           <p className="text-xs font-bold text-slate-500">
             Serial Number ({filled.length}/{remaining} còn lại) — có thể nhập dần nhiều lần
           </p>
-          <button
-            type="button"
-            onClick={() => setScanOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 hover:bg-blue-50"
-          >
-            <ScanLine size={16} />
-            Quét mã
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setListOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 hover:bg-blue-50"
+            >
+              <ClipboardList size={16} />
+              Dán danh sách
+            </button>
+            <button
+              type="button"
+              onClick={() => setScanOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 hover:bg-blue-50"
+            >
+              <ScanLine size={16} />
+              Quét mã
+            </button>
+          </div>
         </div>
+        {listOpen && (
+          <div className="mb-3 rounded-2xl bg-blue-50 p-4 ring-1 ring-blue-100">
+            <p className="mb-2 text-sm font-semibold text-slate-700">
+              Dán toàn bộ S/N (mỗi dòng 1 S/N — copy thẳng cột S/N từ Excel cũng được)
+            </p>
+            <textarea
+              value={listText}
+              onChange={(e) => setListText(e.target.value)}
+              rows={6}
+              autoFocus
+              className="input-style font-mono uppercase"
+              placeholder={"SN0001\nSN0002\nSN0003..."}
+            />
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-slate-500">
+                Nhận được <strong>{listParts.length}</strong> S/N · còn {serials.filter((x) => x.trim() === "").length} ô trống
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setListOpen(false)}
+                  className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-500 hover:bg-white"
+                >
+                  Đóng
+                </button>
+                <button
+                  type="button"
+                  disabled={listParts.length === 0}
+                  onClick={applyList}
+                  className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  Điền vào các ô
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {listNote && <p className="mb-2 text-sm font-medium text-emerald-700">{listNote}</p>}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {serials.map((serial, index) => {
             const isDup = serial.trim() !== "" && duplicatedInForm.has(serial.trim().toUpperCase());

@@ -8,7 +8,7 @@ export default function PasswordInput() {
 
   return (
     <div>
-      <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-blue-700">
+      <label className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-700">
         <Lock size={16} />
         Mật khẩu
       </label>
@@ -24,7 +24,7 @@ export default function PasswordInput() {
           type={visible ? "text" : "password"}
           required
           placeholder="Nhập mật khẩu"
-          className="w-full rounded-xl border border-slate-200 py-3 pl-11 pr-11 text-sm text-slate-700 placeholder:text-slate-400 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+          className="w-full rounded-2xl border-[1.5px] border-slate-200 py-3.5 pl-11 pr-11 text-[15px] text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-teal-400 focus:ring-4 focus:ring-teal-100"
         />
 
         <button

@@ -4,12 +4,14 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/modules/auth/auth.service";
 import { ROLE_ADMIN, ROLE_IT, ROLE_PURCHASING, ROLE_USER } from "@/modules/auth/permissions";
+import { getHandoverPhotoReminderData } from "@/modules/asset/handover-photo.service";
+import { getAssetsInRepair, getPendingIncomingTransfers } from "@/modules/asset/asset.service";
+import { countPendingInboxLines, isPurchaseOrderEnabled } from "@/modules/purchase/purchase-order.service";
 import WarehouseFilterSelect from "./components/WarehouseFilterSelect";
 import { scopedWarehouseCount } from "@/lib/warehouse-filter";
 import { truncateSerial } from "@/lib/format";
 import LocalDateTime from "./components/LocalDateTime";
 import {
-  Monitor,
   Laptop,
   Smartphone,
   KeyRound,
@@ -17,11 +19,12 @@ import {
   ArchiveRestore,
   Wrench,
   PackageSearch,
-  Calendar,
-  Users,
-  Trash2,
   Plug,
   Cable,
+  ChevronRight,
+  ImageIcon,
+  PackageOpen,
+  Truck,
 } from "lucide-react";
 
 // Đếm "còn bao nhiêu trong kho" theo từ khoá xuất hiện trong tên model, vì
@@ -31,46 +34,51 @@ const STOCK_GROUPS = [
   {
     key: "macbook-air-13",
     label: 'MacBook Air 13"',
-    icon: <Laptop size={20} />,
+    icon: <Laptop size={18} />,
     color: "sky",
     keywordGroups: [["macbook", "air", "13"]],
   },
   {
     key: "macbook-pro-14",
     label: 'MacBook Pro 14"',
-    icon: <Laptop size={20} />,
+    icon: <Laptop size={18} />,
     color: "indigo",
     keywordGroups: [["macbook", "pro", "14"]],
   },
   {
     key: "macbook-16",
     label: 'MacBook 16"',
-    icon: <Laptop size={20} />,
+    icon: <Laptop size={18} />,
     color: "violet",
     keywordGroups: [["macbook", "16"]],
   },
   {
     key: "iphone",
     label: "iPhone",
-    icon: <Smartphone size={20} />,
+    icon: <Smartphone size={18} />,
     color: "emerald",
     keywordGroups: [["iphone"]],
   },
   {
     key: "yubikey",
     label: "YubiKey",
-    icon: <KeyRound size={20} />,
+    icon: <KeyRound size={18} />,
     color: "amber",
     keywordGroups: [["yubikey"]],
   },
   {
     key: "monitor",
     label: "Màn hình",
-    icon: <Tv size={20} />,
+    icon: <Tv size={18} />,
     color: "rose",
     keywordGroups: [["display"], ["monitor"], ["màn hình"]],
   },
 ];
+
+// Máy thuộc model gắn tag BACKUP là hàng dự phòng, KHÔNG phải hàng sẵn để
+// cấp/load đi — loại khỏi số tồn kho ở thanh tổng + các ô từng dòng máy (đã
+// có thẻ "Thiết bị backup" riêng), tránh team load hàng đọc nhầm.
+const NOT_BACKUP = { NOT: { model: { tag: "BACKUP" as const } } };
 
 function buildStockWhere(
   keywordGroups: string[][],
@@ -78,6 +86,7 @@ function buildStockWhere(
 ) {
   return {
     ...warehouseFilter,
+    ...NOT_BACKUP,
     status: "IN_STOCK" as const,
     OR: keywordGroups.map((group) => ({
       AND: group.map((keyword) => ({
@@ -163,6 +172,7 @@ export default async function Home({
     totalAssets,
     backupInStockCount,
     inStockAssets,
+    availableInStock,
     repairAssets,
     employeeCount,
     latestAssets,
@@ -184,6 +194,7 @@ export default async function Home({
       where: { ...warehouseFilter, status: "IN_STOCK", model: { tag: "BACKUP" } },
     }),
     prisma.asset.count({ where: { ...warehouseFilter, status: "IN_STOCK" } }),
+    prisma.asset.count({ where: { ...warehouseFilter, status: "IN_STOCK", ...NOT_BACKUP } }),
     prisma.asset.count({ where: { ...warehouseFilter, status: "REPAIR" } }),
     // Số nhân viên đang giữ ít nhất 1 thiết bị trong phạm vi được xem — Employee
     // không có warehouseId riêng nên phải lọc qua quan hệ asset đang cấp phát
@@ -259,6 +270,7 @@ export default async function Home({
         ...warehouseFilter,
         status: "IN_STOCK",
         model: { category: { name: "Điện thoại" } },
+        ...NOT_BACKUP,
       },
     }),
     prisma.asset.count({
@@ -266,6 +278,7 @@ export default async function Home({
         ...warehouseFilter,
         status: "IN_STOCK",
         model: { category: { name: "Laptop" } },
+        ...NOT_BACKUP,
       },
     }),
     prisma.assetCategory.findMany({
@@ -345,7 +358,7 @@ export default async function Home({
     adapter?: string;
     cable?: string;
     categoryId?: number | null;
-    modelTag?: "BACKUP";
+    modelTag?: "BACKUP" | "OK";
   }) {
     const parts = [
       params.status ? `status=${params.status}` : "",
@@ -360,277 +373,247 @@ export default async function Home({
     return `/assets${parts.length > 0 ? `?${parts.join("&")}` : ""}`;
   }
 
-  return (
-    <AppLayout hideTopbar>
-      {/* Hero */}
-      <div className="mb-5 flex flex-col items-start gap-4 rounded-3xl bg-gradient-to-br from-[#dceafd] via-[#eaf3ff] to-[#f7fbff] p-5 sm:flex-row sm:items-center sm:gap-5 sm:p-8">
-        {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh
-            trong public/, không cần qua pipeline tối ưu ảnh của Next (đỡ
-            phụ thuộc "sharp" lúc chạy trong Docker image). */}
+  // Việc cần làm hôm nay — chỉ IT (người trực tiếp xử lý kho). Admin, Thu
+  // mua, Viewer xem trang tổng quan tồn kho như cũ.
+  const isIT = currentUser.role.name === ROLE_IT;
+  const purchaseOn = isIT ? await isPurchaseOrderEnabled() : false;
+  const [handoverReminder, incomingTransfers, repairList, inboxCount] = isIT
+    ? await Promise.all([
+        getHandoverPhotoReminderData(currentUser.fullName, regionWarehouseIds),
+        getPendingIncomingTransfers(regionWarehouseIds),
+        getAssetsInRepair(regionWarehouseIds),
+        purchaseOn ? countPendingInboxLines(regionWarehouseIds) : Promise.resolve(0),
+      ])
+    : [null, [], [], 0];
+  const repairFollowUp = repairList.filter((asset) => asset.needsFollowUp).length;
+  type Task = { href: string; tone: keyof typeof TASK_TONE; icon: React.ReactNode; title: string; meta: string };
+  const tasks: Task[] = [];
+  if (inboxCount > 0)
+    tasks.push({ href: "/purchase-orders/inbox", tone: "rose", icon: <PackageOpen size={19} />, title: `Nhập S/N cho ${inboxCount} dòng hàng order đã về kho`, meta: "Quá 2 ngày chưa nhập sẽ khoá các trang khác" });
+  if (handoverReminder && handoverReminder.overdueEmployeeCount > 0)
+    tasks.push({ href: "/assets/handover-photos", tone: "amber", icon: <ImageIcon size={19} />, title: `Bổ sung ảnh bàn giao cho ${handoverReminder.overdueEmployeeCount} nhân viên`, meta: "Chụp bù trong 1 phút từ điện thoại" });
+  if (incomingTransfers.length > 0)
+    tasks.push({ href: "/assets/transfers", tone: "violet", icon: <Truck size={19} />, title: `Xác nhận ${incomingTransfers.length} thiết bị đang chuyển đến kho bạn`, meta: "Bấm Xác nhận khi đã nhận đủ máy" });
+  if (repairFollowUp > 0)
+    tasks.push({ href: "/assets/warranty", tone: "sky", icon: <Wrench size={19} />, title: `Cập nhật ${repairFollowUp} thiết bị sửa chữa quá hạn`, meta: "Gia hạn, sửa xong hoặc không sửa được" });
+
+  const otherStock = Math.max(0, availableInStock - stockCounts.reduce((sum, n) => sum + n, 0));
+  const stockSegments = [
+    ...STOCK_GROUPS.map((group, index) => ({ label: group.label, count: stockCounts[index], color: STOCK_TONE[group.color].bar })),
+    { label: "Khác", count: otherStock, color: "#e2e8f0" },
+  ].filter((segment) => segment.count > 0);
+  // Giờ theo múi giờ server; chỉ dùng cho câu chào.
+  const hour = new Date().getHours();
+  const greeting = hour < 11 ? "Chào buổi sáng" : hour < 14 ? "Chào buổi trưa" : hour < 18 ? "Chào buổi chiều" : "Chào buổi tối";
+
+  // Lời chào đặt TRÊN các thẻ nhắc việc của AppLayout (xem prop hero).
+  const hero = (
+    <section className="ui-rise relative flex flex-col items-start gap-5 rounded-3xl bg-gradient-to-r from-[#e6faf5] via-[#eef0ff] to-[#fdf0f7] p-5 sm:flex-row sm:items-center sm:px-6 sm:py-6">
+      <HeroClouds />
+      <div className="relative z-10 -my-4 hidden h-[120px] w-[120px] shrink-0 sm:block" aria-hidden>
+        {/* bóng mờ dưới chân — gà bay lơ lửng phía trên */}
+        <span className="ui-hover-shadow absolute bottom-1 left-1/2 h-3 w-16 -translate-x-1/2 rounded-full bg-slate-400/25 blur-[3px]" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh trong public/, không cần pipeline tối ưu ảnh của Next */}
         <img
           src="/mascot-chicken-lg.png"
           alt="ITAMS mascot"
-          width={150}
-          height={150}
-          className="hidden shrink-0 object-contain sm:block"
+          width={120}
+          height={120}
+          className="ui-hover relative h-[120px] w-[120px] object-contain drop-shadow-[0_10px_14px_rgb(15_118_110/0.18)]"
         />
-
-        <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">
-            Xin chào, {currentUser.fullName}! 👋
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Tổng quan hệ thống IT Asset Management
-            {scopeLabel ? ` — ${scopeLabel}` : ""}
-          </p>
-        </div>
-
-        <div className="flex w-full items-center gap-3 sm:w-auto sm:shrink-0">
-          {(!isScoped || scopedWarehouseCount(allRegions, unassignedWarehouses) > 1) && (
-            <WarehouseFilterSelect
-              regions={allRegions}
-              unassignedWarehouses={unassignedWarehouses}
-              selectedWarehouseId={selectedWarehouseId}
-              selectedRegionId={selectedRegion?.id ?? null}
-            />
-          )}
-
-          <NotificationBell />
-        </div>
       </div>
-
-      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-6">
-        <DashboardCard
-          icon={<Monitor size={20} />}
-          label="Tổng tài sản tồn kho"
-          value={inStockAssets}
-          color="blue"
-          href={assetsLink({ status: "IN_STOCK" })}
-        />
-
-        {STOCK_GROUPS.map((group, index) => (
-          <DashboardCard
-            key={group.key}
-            icon={group.icon}
-            label={group.label}
-            value={stockCounts[index]}
-            color={group.color}
-            href={assetsLink({
-              status: "IN_STOCK",
-              q: group.keywordGroups[0].join(" "),
-            })}
+      <div className="relative z-10 min-w-0 flex-1">
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[28px]">
+          {greeting}, {currentUser.fullName}!
+        </h1>
+        <p className="mt-1 text-[15px] text-slate-600">
+          {isIT && tasks.length > 0 ? `Hôm nay có ${tasks.length} việc cần bạn xử lý` : "Tổng quan tồn kho"}
+          {scopeLabel ? ` — ${scopeLabel}` : " — tất cả kho"}
+        </p>
+      </div>
+      <div className="relative z-10 flex w-full items-center gap-3 sm:w-auto sm:shrink-0">
+        {(!isScoped || scopedWarehouseCount(allRegions, unassignedWarehouses) > 1) && (
+          <WarehouseFilterSelect
+            regions={allRegions}
+            unassignedWarehouses={unassignedWarehouses}
+            selectedWarehouseId={selectedWarehouseId}
+            selectedRegionId={selectedRegion?.id ?? null}
           />
-        ))}
-
-        <DashboardCard
-          icon={<ArchiveRestore size={20} />}
-          label="Thiết bị backup"
-          value={backupInStockCount}
-          color="teal"
-          href={assetsLink({ status: "IN_STOCK", modelTag: "BACKUP" })}
-        />
-
-        <DashboardCard
-          icon={<Plug size={20} />}
-          label="Adapter"
-          value={adapterInStockCount}
-          color="orange"
-          href={assetsLink({ status: "IN_STOCK", adapter: "yes" })}
-        />
-
-        <DashboardCard
-          icon={<Cable size={20} />}
-          label="Cáp sạc"
-          value={cableInStockCount}
-          color="orange"
-          href={assetsLink({ status: "IN_STOCK", cable: "yes" })}
-        />
-
-        <DashboardCard
-          icon={<Smartphone size={20} />}
-          label="Điện thoại"
-          value={phoneInStockCount}
-          color="cyan"
-          href={assetsLink({ status: "IN_STOCK", categoryId: phoneCategoryId })}
-        />
-
-        <DashboardCard
-          icon={<Laptop size={20} />}
-          label="Laptop"
-          value={laptopInStockCount}
-          color="fuchsia"
-          href={assetsLink({ status: "IN_STOCK", categoryId: laptopCategoryId })}
-        />
+        )}
+        <NotificationBell />
       </div>
+    </section>
+  );
 
-      {/* items-stretch (thay vì items-start trước đây) — 2 khung luôn cao
-          bằng nhau, khớp với khung nào đang cao hơn (thường là "Phân bổ
-          theo kho" bên phải khi có nhiều kho). Khung trái dùng flex-col +
-          bảng nằm trong 1 vùng flex-1 overflow-y-auto riêng, để phần thừa
-          chiều cao được LẤP ĐẦY bởi chính khung border/nền trắng thay vì để
-          trống, và nếu dữ liệu bên trái (10 dòng) vẫn dài hơn khung phải thì
-          tự cuộn riêng bên trong, không đẩy khung phải cao theo. */}
-      <div className="mb-5 grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
-        <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl lg:col-span-2 border border-slate-200 bg-white shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-100 p-4">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-                <Calendar size={16} />
-              </div>
-              <h3 className="text-sm font-bold">Thiết bị mới nhập gần đây</h3>
-            </div>
+  return (
+    <AppLayout hideTopbar hero={hero}>
+      <div className="mx-auto max-w-[1400px] space-y-4">
 
-            <Link
-              href="/assets"
-              className="text-xs font-semibold text-blue-600 hover:underline"
-            >
-              Xem tất cả
-            </Link>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[560px] text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-500">
-              <tr>
-                <th className="p-3 text-left">Asset Tag</th>
-                <th className="p-3 text-left">Serial</th>
-                <th className="p-3 text-left">Thiết bị</th>
-                <th className="p-3 text-left">Người dùng</th>
-                <th className="p-3 text-left">Kho</th>
-                <th className="p-3 text-left">Ngày nhập</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {latestAssets.map((asset) => (
-                <tr key={asset.id} className="border-t border-slate-100 hover:bg-slate-50">
-                  <td className="p-3 font-semibold">{asset.assetTag}</td>
-                  <td
-                    className="p-3 text-slate-600"
-                    title={asset.serialNumber ?? undefined}
-                  >
-                    {truncateSerial(asset.serialNumber)}
-                  </td>
-                  <td className="p-3">{asset.model.brand} {asset.model.modelName}</td>
-                  <td className="p-3">
-                    {asset.status === "ASSIGNED" ? (asset.currentEmployee?.fullName ?? "-") : "-"}
-                  </td>
-                  <td className="p-3">
-                    <span className="inline-flex whitespace-nowrap rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                      {asset.warehouse
-                        ? `${asset.warehouse.code} - ${asset.warehouse.name}`
-                        : "-"}
-                    </span>
-                  </td>
-                  <td className="p-3 text-slate-500">
-                    <LocalDateTime value={asset.createdAt} />
-                  </td>
-                </tr>
+        {/* Việc cần làm (IT) */}
+        {isIT && tasks.length > 0 && (
+          <section className="ui-rise rounded-3xl bg-white p-4 shadow-sm [animation-delay:60ms]">
+            <h2 className="mb-1 text-base font-bold text-slate-900">Việc cần làm hôm nay</h2>
+            <div className="grid gap-2.5 md:grid-cols-2">
+              {tasks.map((task) => (
+                <Link
+                  key={task.href}
+                  href={task.href}
+                  className={`ui-lift flex items-center gap-3 rounded-2xl p-3 ring-1 ring-inset ${TASK_TONE[task.tone].card}`}
+                >
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white ${TASK_TONE[task.tone].icon}`}>
+                    {task.icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block text-sm font-bold ${TASK_TONE[task.tone].title}`}>{task.title}</span>
+                    <span className={`block text-xs ${TASK_TONE[task.tone].meta}`}>{task.meta}</span>
+                  </span>
+                  <ChevronRight size={18} className={`shrink-0 ${TASK_TONE[task.tone].arrow}`} />
+                </Link>
               ))}
-            </tbody>
-          </table>
+            </div>
+          </section>
+        )}
+
+        {/* Tổng tồn kho + tỉ lệ theo dòng máy */}
+        <section className="ui-rise flex flex-col gap-4 rounded-3xl bg-white px-5 py-4 shadow-sm [animation-delay:90ms] lg:flex-row lg:items-center">
+          <Link href={assetsLink({ status: "IN_STOCK", modelTag: "OK" })} className="flex shrink-0 items-center gap-4">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-50 text-teal-700">
+              <PackageSearch size={20} />
+            </span>
+            <span>
+              <span className="block text-xs font-semibold text-slate-500">Tồn kho sẵn cấp</span>
+              <span className="block text-2xl font-extrabold leading-tight tracking-tight text-slate-900">{availableInStock}</span>
+              {backupInStockCount > 0 && (
+                <span className="block text-[11px] text-slate-400">không tính {backupInStockCount} máy backup</span>
+              )}
+            </span>
+          </Link>
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="flex h-2.5 gap-[3px] overflow-hidden rounded-full bg-slate-100">
+              {stockSegments.map((segment, index) => (
+                <span
+                  key={segment.label}
+                  title={`${segment.label}: ${segment.count}`}
+                  className="ui-grow block h-full"
+                  style={{
+                    width: `${availableInStock ? (segment.count / availableInStock) * 100 : 0}%`,
+                    background: segment.color,
+                    animationDelay: `${index * 80}ms`,
+                  }}
+                />
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {stockSegments.map((segment) => (
+                <span key={segment.label} className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                  <span className="h-2 w-2 rounded-[3px]" style={{ background: segment.color }} />
+                  {segment.label} · {segment.count}
+                </span>
+              ))}
+            </div>
           </div>
-        </div>
+          <Link
+            href={assetsLink({ status: "IN_STOCK", modelTag: "OK" })}
+            className="inline-flex min-h-9 shrink-0 items-center rounded-xl bg-slate-100 px-3.5 text-[13px] font-bold text-slate-900 hover:bg-slate-200"
+          >
+            Xem danh sách →
+          </Link>
+        </section>
 
-        <WarehouseChart total={totalAssets} data={warehouseData} />
-      </div>
+        {/* Từng dòng máy */}
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+          {STOCK_GROUPS.map((group, index) => (
+            <StockTile
+              key={group.key}
+              icon={group.icon}
+              label={group.label}
+              value={stockCounts[index]}
+              tone={group.color}
+              delay={index * 50}
+              href={assetsLink({ status: "IN_STOCK", q: group.keywordGroups[0].join(" "), modelTag: "OK" })}
+            />
+          ))}
+          <StockTile icon={<Smartphone size={18} />} label="Điện thoại" value={phoneInStockCount} tone="cyan" delay={300} href={assetsLink({ status: "IN_STOCK", categoryId: phoneCategoryId, modelTag: "OK" })} />
+          <StockTile icon={<Laptop size={18} />} label="Laptop" value={laptopInStockCount} tone="fuchsia" delay={350} href={assetsLink({ status: "IN_STOCK", categoryId: laptopCategoryId, modelTag: "OK" })} />
+        </section>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <AlertProgressCard
-          href="/employees"
-          icon={<Users size={18} />}
-          label="Số lượng nhân viên"
-          value={employeeCount}
-          unit="nhân viên"
-          color="indigo"
-        />
+        {/* Phụ kiện & dự phòng */}
+        <section className="grid gap-3 sm:grid-cols-3">
+          <AccessoryCard icon={<ArchiveRestore size={18} />} label="Thiết bị backup" value={backupInStockCount} href={assetsLink({ status: "IN_STOCK", modelTag: "BACKUP" })} />
+          <AccessoryCard icon={<Plug size={18} />} label="Adapter" value={adapterInStockCount} href={assetsLink({ status: "IN_STOCK", adapter: "yes" })} />
+          <AccessoryCard icon={<Cable size={18} />} label="Cáp sạc" value={cableInStockCount} href={assetsLink({ status: "IN_STOCK", cable: "yes" })} />
+        </section>
 
-        {/* Trỏ sang /assets/warranty (trang theo dõi sửa chữa/bảo hành riêng,
-            có thêm lý do gửi + người gửi + ngày gửi) thay vì danh sách lọc
-            chung — cùng 1 con số (đếm theo status REPAIR) nên không cần giữ
-            thêm thẻ liệt kê riêng nữa. */}
-        <AlertProgressCard
-          href="/assets/warranty"
-          icon={<Wrench size={18} />}
-          label="Đang sửa chữa/bảo hành"
-          value={repairAssets}
-          percent={repairPercent}
-          color="amber"
-        />
+        <section className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
+          <div className="ui-rise flex min-w-0 flex-col overflow-hidden rounded-3xl bg-white shadow-sm lg:col-span-2">
+            <div className="flex items-center justify-between px-5 pb-1 pt-4">
+              <h2 className="text-base font-bold text-slate-900">Thiết bị mới nhập gần đây</h2>
+              <Link href="/assets" className="text-sm font-semibold text-teal-700 hover:underline">
+                Xem tất cả
+              </Link>
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto px-2 pb-3">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead className="whitespace-nowrap text-xs text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-semibold">S/N</th>
+                    <th className="px-3 py-2 text-left font-semibold">Thiết bị</th>
+                    <th className="px-3 py-2 text-left font-semibold">Người dùng</th>
+                    <th className="px-3 py-2 text-left font-semibold">Kho</th>
+                    <th className="px-3 py-2 text-left font-semibold">Ngày nhập</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {latestAssets.map((asset) => (
+                    <tr key={asset.id} className="border-t border-slate-100 hover:bg-slate-50">
+                      <td className="px-3 py-2.5" title={asset.serialNumber ?? undefined}>
+                        <Link href={`/assets/${asset.id}`} className="font-bold text-slate-900 hover:text-teal-700">
+                          {asset.serialNumber ? truncateSerial(asset.serialNumber) : asset.assetTag}
+                        </Link>
+                        <span className="block text-xs text-slate-500">{asset.assetTag}</span>
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-700">
+                        {asset.model.brand} {asset.model.modelName}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-700">
+                        {asset.status === "ASSIGNED" ? (asset.currentEmployee?.fullName ?? "—") : "—"}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <span
+                          className="inline-flex whitespace-nowrap rounded-full bg-teal-50 px-2.5 py-1 text-xs font-bold text-teal-700"
+                          title={asset.warehouse ? `${asset.warehouse.code} - ${asset.warehouse.name}` : undefined}
+                        >
+                          {asset.warehouse ? asset.warehouse.code : "—"}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3 text-slate-500">
+                        <LocalDateTime value={asset.createdAt} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <WarehouseChart total={totalAssets} data={warehouseData} />
+        </section>
 
-        <AlertProgressCard
-          href={assetsLink({ status: "IN_STOCK" })}
-          icon={<PackageSearch size={18} />}
-          label="Chưa được cấp phát"
-          value={inStockAssets}
-          percent={stockPercent}
-          color="blue"
-        />
-
-        {/* Gộp chung 1 khung cho cả 2 trạng thái thanh lý (Chờ/Đã) — trỏ
-            sang /assets/liquidation (trang Kho thanh lý, có 2 tab riêng)
-            thay vì tách 2 thẻ AlertProgressCard cho gọn không gian. */}
-        <LiquidationCard
-          href={`/assets/liquidation${scopeQuery ? `?${scopeQuery}` : ""}`}
-          pendingCount={pendingLiquidationCount}
-          doneCount={doneLiquidationCount}
-        />
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard href="/employees" tone="indigo" label="Số lượng nhân viên" value={employeeCount} sub="nhân viên đang có thiết bị" />
+          <StatCard href="/assets/warranty" tone="amber" label="Đang sửa chữa / bảo hành" value={repairAssets} percent={repairPercent} />
+          <StatCard href={assetsLink({ status: "IN_STOCK" })} tone="sky" label="Chưa được cấp phát" value={inStockAssets} percent={stockPercent} />
+          <LiquidationCard
+            href={`/assets/liquidation${scopeQuery ? `?${scopeQuery}` : ""}`}
+            pendingCount={pendingLiquidationCount}
+            doneCount={doneLiquidationCount}
+          />
+        </section>
       </div>
     </AppLayout>
   );
 }
 
-function DashboardCard({ icon, label, value, color, href }: any) {
-  const theme: any = {
-    blue: "bg-blue-50 text-blue-600",
-    sky: "bg-sky-50 text-sky-600",
-    indigo: "bg-indigo-50 text-indigo-600",
-    emerald: "bg-emerald-50 text-emerald-600",
-    violet: "bg-violet-50 text-violet-600",
-    amber: "bg-amber-50 text-amber-600",
-    orange: "bg-orange-50 text-orange-600",
-    rose: "bg-rose-50 text-rose-600",
-    teal: "bg-teal-50 text-teal-600",
-    cyan: "bg-cyan-50 text-cyan-600",
-    fuchsia: "bg-fuchsia-50 text-fuchsia-600",
-  };
 
-  const content = (
-    <>
-      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${theme[color]}`}>
-        {icon}
-      </div>
-      <div className="min-w-0">
-        <div className="text-xl font-bold text-slate-900">{value}</div>
-        <p className="mt-0.5 line-clamp-2 text-xs font-semibold leading-snug text-slate-500 xl:truncate">{label}</p>
-      </div>
-    </>
-  );
-
-  const className =
-    "flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md";
-
-  if (href) {
-    return (
-      <Link href={href} className={className}>
-        {content}
-      </Link>
-    );
-  }
-
-  return <div className={className}>{content}</div>;
-}
-
-function SectionHeader({ icon, title }: any) {
-  return (
-    <div className="flex items-center gap-2.5 border-b border-slate-100 p-4">
-      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-        {icon}
-      </div>
-      <h3 className="text-sm font-bold">{title}</h3>
-    </div>
-  );
-}
 
 // Trước đây sinh màu theo "golden angle" (137.508°) để tránh trùng màu như
 // mảng cố định 5 màu cũ — nhưng với 11+ kho, khoảng cách hue theo công thức
@@ -659,12 +642,14 @@ function colorForIndex(index: number, isOther?: boolean): string {
   return WAREHOUSE_CHART_COLORS[index % WAREHOUSE_CHART_COLORS.length];
 }
 
-function WarehouseChart({ total, data }: any) {
+type WarehouseSlice = { name: string; count: number; isOther?: boolean };
+
+function WarehouseChart({ total, data }: { total: number; data: WarehouseSlice[] }) {
   let start = 0;
 
   const gradient = data.length
     ? data
-        .map((item: any, index: number) => {
+        .map((item: WarehouseSlice, index: number) => {
           const percent = total ? (item.count / total) * 100 : 0;
           const part = `${colorForIndex(index, item.isOther)} ${start}% ${start + percent}%`;
           start += percent;
@@ -674,8 +659,8 @@ function WarehouseChart({ total, data }: any) {
     : "#e5e7eb 0% 100%";
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h3 className="mb-4 text-sm font-bold">Phân bổ theo kho</h3>
+    <div className="ui-rise rounded-3xl bg-white p-4 shadow-sm">
+      <h3 className="mb-3 text-base font-bold text-slate-900">Phân bổ theo kho</h3>
 
       <div className="mx-auto flex h-32 w-32 items-center justify-center rounded-full" style={{ background: `conic-gradient(${gradient})` }}>
         <div className="flex h-20 w-20 flex-col items-center justify-center rounded-full bg-white shadow-inner">
@@ -692,13 +677,13 @@ function WarehouseChart({ total, data }: any) {
           cao bằng nhau — chỉ là giờ "bằng nhau" theo chiều cao thật của
           danh sách kho, không còn cắt bớt kho nào. */}
       <div className="mt-4 space-y-2">
-        {data.map((item: any, index: number) => {
+        {data.map((item: WarehouseSlice, index: number) => {
           const percent = total ? Math.round((item.count / total) * 100) : 0;
 
           return (
             <div
               key={`${item.name}-${index}`}
-              className="flex items-center justify-between gap-2 text-xs"
+              className="flex items-center justify-between gap-2 text-[13px]"
             >
               {/* min-w-0 BẮT BUỘC ở đây — mặc định flex item không tự co nhỏ
                   hơn nội dung của nó (min-width: auto), nên tên kho dài (VD
@@ -726,62 +711,112 @@ function WarehouseChart({ total, data }: any) {
   );
 }
 
-function AlertProgressCard({
-  href,
-  icon,
-  label,
-  value,
-  percent,
-  color,
-  unit = "thiết bị",
-}: any) {
-  const theme: any = {
-    rose: { bg: "bg-rose-50", text: "text-rose-600", bar: "bg-rose-500" },
-    amber: { bg: "bg-amber-50", text: "text-amber-600", bar: "bg-amber-500" },
-    blue: { bg: "bg-blue-50", text: "text-blue-600", bar: "bg-blue-500" },
-    red: { bg: "bg-red-50", text: "text-red-600", bar: "bg-red-500" },
-    indigo: { bg: "bg-indigo-50", text: "text-indigo-600", bar: "bg-indigo-500" },
-  };
-
-  const t = theme[color];
-
-  return (
-    <Link
-      href={href}
-      className="block rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-slate-300"
-    >
-      <div className="flex items-center gap-3">
-        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${t.bg} ${t.text}`}>
-          {icon}
-        </div>
-
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-slate-500">{label}</p>
-          <p className="text-lg font-bold text-slate-900">
-            {value} <span className="text-xs font-medium text-slate-400">{unit}</span>
-          </p>
-        </div>
-      </div>
-
-      {percent !== undefined && (
-        <div className="mt-3 flex items-center gap-2">
-          <div className="h-1.5 flex-1 rounded-full bg-slate-100">
-            <div
-              className={`h-1.5 rounded-full ${t.bar}`}
-              style={{ width: `${Math.min(percent, 100)}%` }}
-            />
-          </div>
-          <span className="text-xs font-semibold text-slate-400">{percent}%</span>
-        </div>
-      )}
-    </Link>
-  );
-}
 
 // Gộp chung 2 con số (Chờ/Đã thanh lý) vào 1 khung — khác AlertProgressCard
 // (chỉ hiện được đúng 1 giá trị + thanh %) vì thẻ này cần hiện song song 2
 // trạng thái thuộc cùng 1 nhóm (xem thêm ghi chú ở page.tsx: liquidatedAt
 // tách "Chờ" vs "Đã" trong cùng status RETIRED).
+
+const STOCK_TONE: Record<string, { tile: string; icon: string; bar: string }> = {
+  sky: { tile: "bg-sky-50", icon: "text-sky-600", bar: "#7dd3fc" },
+  indigo: { tile: "bg-indigo-50", icon: "text-indigo-600", bar: "#a5b4fc" },
+  violet: { tile: "bg-violet-50", icon: "text-violet-600", bar: "#c4b5fd" },
+  emerald: { tile: "bg-emerald-50", icon: "text-emerald-600", bar: "#6ee7b7" },
+  amber: { tile: "bg-amber-50", icon: "text-amber-600", bar: "#fcd34d" },
+  rose: { tile: "bg-rose-50", icon: "text-rose-600", bar: "#fda4af" },
+  cyan: { tile: "bg-cyan-50", icon: "text-cyan-700", bar: "#67e8f9" },
+  fuchsia: { tile: "bg-fuchsia-50", icon: "text-fuchsia-600", bar: "#f0abfc" },
+};
+
+// Mỗi việc 1 tông màu: nền thẻ nhạt + ô icon đậm + chữ cùng tông.
+const TASK_TONE = {
+  rose: { card: "bg-rose-50 ring-rose-100 hover:bg-rose-100/70", icon: "bg-rose-500", title: "text-rose-900", meta: "text-rose-700", arrow: "text-rose-400" },
+  amber: { card: "bg-amber-50 ring-amber-100 hover:bg-amber-100/70", icon: "bg-amber-500", title: "text-amber-900", meta: "text-amber-800", arrow: "text-amber-500" },
+  violet: { card: "bg-violet-50 ring-violet-100 hover:bg-violet-100/70", icon: "bg-violet-500", title: "text-violet-900", meta: "text-violet-700", arrow: "text-violet-400" },
+  sky: { card: "bg-sky-50 ring-sky-100 hover:bg-sky-100/70", icon: "bg-sky-500", title: "text-sky-900", meta: "text-sky-700", arrow: "text-sky-400" },
+};
+
+function StockTile({
+  icon,
+  label,
+  value,
+  tone,
+  href,
+  delay,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  tone: string;
+  href: string;
+  delay: number;
+}) {
+  const t = STOCK_TONE[tone] ?? STOCK_TONE.sky;
+  return (
+    <Link
+      href={href}
+      className={`ui-rise ui-lift flex items-center gap-2.5 rounded-2xl p-3 ${t.tile}`}
+      style={{ animationDelay: `${120 + delay}ms` }}
+    >
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-white ${t.icon}`}>{icon}</span>
+      <span>
+        <span className="block text-lg font-extrabold leading-tight text-slate-900">{value}</span>
+        <span className="block truncate text-xs font-semibold text-slate-600">{label}</span>
+      </span>
+    </Link>
+  );
+}
+
+function AccessoryCard({ icon, label, value, href }: { icon: React.ReactNode; label: string; value: number; href: string }) {
+  return (
+    <Link href={href} className="ui-rise ui-lift flex items-center gap-3 rounded-2xl bg-white px-4 py-2.5 shadow-sm">
+      <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-slate-50 text-teal-700">{icon}</span>
+      <span className="flex-1 text-sm font-semibold text-slate-700">{label}</span>
+      <span className="text-xl font-extrabold text-slate-900">{value}</span>
+    </Link>
+  );
+}
+
+const STAT_TONE = {
+  indigo: { bg: "bg-indigo-50", label: "text-indigo-700", bar: "bg-indigo-400" },
+  amber: { bg: "bg-amber-50", label: "text-amber-700", bar: "bg-amber-400" },
+  sky: { bg: "bg-sky-50", label: "text-sky-700", bar: "bg-sky-400" },
+};
+
+function StatCard({
+  href,
+  tone,
+  label,
+  value,
+  percent,
+  sub,
+}: {
+  href: string;
+  tone: keyof typeof STAT_TONE;
+  label: string;
+  value: number;
+  percent?: number;
+  sub?: string;
+}) {
+  const t = STAT_TONE[tone];
+  return (
+    <Link href={href} className={`ui-rise ui-lift block rounded-2xl p-4 ${t.bg}`}>
+      <p className={`text-sm font-bold ${t.label}`}>{label}</p>
+      <p className="mt-1 text-2xl font-extrabold text-slate-900">{value}</p>
+      {percent !== undefined ? (
+        <>
+          <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white">
+            <span className={`ui-grow block h-full rounded-full ${t.bar}`} style={{ width: `${percent}%` }} />
+          </div>
+          <p className="mt-1.5 text-[13px] text-slate-500">{percent}% tổng thiết bị</p>
+        </>
+      ) : (
+        <p className="mt-1 text-[13px] text-slate-500">{sub}</p>
+      )}
+    </Link>
+  );
+}
+
 function LiquidationCard({
   href,
   pendingCount,
@@ -792,27 +827,50 @@ function LiquidationCard({
   doneCount: number;
 }) {
   return (
-    <Link
-      href={href}
-      className="block rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-slate-300"
-    >
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-          <Trash2 size={18} />
-        </div>
-
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-slate-500">Kho thanh lý</p>
-          <p className="text-lg font-bold text-slate-900">
-            {pendingCount} <span className="text-xs font-medium text-slate-400">chờ</span>
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs">
-        <span className="font-semibold text-amber-600">{pendingCount} chờ thanh lý</span>
-        <span className="font-semibold text-slate-500">{doneCount} đã thanh lý</span>
+    <Link href={href} className="ui-rise ui-lift block rounded-2xl bg-slate-100 p-4">
+      <p className="text-sm font-bold text-slate-600">Thanh lý</p>
+      <div className="mt-1.5 flex gap-6">
+        <span>
+          <span className="block text-2xl font-extrabold text-slate-900">{pendingCount}</span>
+          <span className="block text-[13px] text-slate-500">Chờ thanh lý</span>
+        </span>
+        <span>
+          <span className="block text-2xl font-extrabold text-slate-900">{doneCount}</span>
+          <span className="block text-[13px] text-slate-500">Đã thanh lý</span>
+        </span>
       </div>
     </Link>
   );
 }
+
+// Mây trang trí trôi từ phải sang trái sau lời chào (chỉ để đẹp, không bấm được).
+// Mỗi đám mây nằm trong 1 lớp rộng bằng banner, lớp đó trượt từ phải qua
+// trái; delay âm để vừa mở trang đã có mây rải khắp banner.
+const CLOUDS = [
+  { top: "12%", size: 74, opacity: 0.9, duration: "38s", delay: "-4s" },
+  { top: "52%", size: 52, opacity: 0.7, duration: "52s", delay: "-22s" },
+  { top: "24%", size: 96, opacity: 0.75, duration: "64s", delay: "-40s" },
+  { top: "62%", size: 64, opacity: 0.85, duration: "46s", delay: "-31s" },
+];
+
+function HeroClouds() {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl" aria-hidden>
+      {CLOUDS.map((c, i) => (
+        <div
+          key={i}
+          className="ui-cloud absolute inset-x-0"
+          style={{ top: c.top, animationDuration: c.duration, animationDelay: c.delay }}
+        >
+          <svg width={c.size} height={c.size * 0.55} viewBox="0 0 100 55" style={{ opacity: c.opacity, filter: "drop-shadow(0 4px 6px rgb(148 163 184 / 0.22))" }}>
+            <path
+              d="M22 50h58a18 18 0 0 0 1-36 24 24 0 0 0-45-6A16 16 0 0 0 14 22 14 14 0 0 0 22 50z"
+              fill="white"
+            />
+          </svg>
+        </div>
+      ))}
+    </div>
+  );
+}
+

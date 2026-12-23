@@ -14,6 +14,10 @@ export const FLASH_MESSAGES: Record<string, string> = {
   asset_repair_completed: "Đã hoàn tất sửa chữa, thiết bị trở về Trong kho.",
   asset_repair_followup: "Đã cập nhật tiến độ sửa chữa.",
   asset_updated: "Đã lưu thông tin thiết bị.",
+  change_request_sent: "Đã gửi đề xuất sửa thông tin — chờ Admin duyệt.",
+  change_request_cancelled: "Đã huỷ đề xuất sửa thông tin.",
+  change_request_approved: "Đã duyệt — thông tin thiết bị đã được cập nhật.",
+  change_request_rejected: "Đã từ chối đề xuất sửa thông tin.",
   handover_photos_added: "Đã bổ sung ảnh xác nhận bàn giao.",
   handover_photo_deleted: "Đã xoá ảnh bàn giao.",
   // Kiểm kê

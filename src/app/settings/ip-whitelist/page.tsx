@@ -84,7 +84,7 @@ export default async function IpWhitelistSettingsPage({
       )}
 
       <div className="mb-6 grid grid-cols-2 gap-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
             {enabled ? (
               <ShieldCheck size={16} className="text-emerald-600" />
@@ -136,7 +136,7 @@ export default async function IpWhitelistSettingsPage({
           )}
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
             <Wifi size={16} className="text-blue-600" />
             IP hiện tại của bạn
@@ -170,7 +170,7 @@ export default async function IpWhitelistSettingsPage({
         </div>
       </div>
 
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
         <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-slate-800">
           <Plus size={16} className="text-blue-600" />
           Thêm IP / dải CIDR mới
@@ -203,7 +203,7 @@ export default async function IpWhitelistSettingsPage({
           <SubmitButton
             pendingText="Đang thêm..."
             icon={<Plus size={16} />}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:shadow-md"
+            className="inline-flex items-center gap-2 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:shadow-md"
           >
             Thêm
           </SubmitButton>
@@ -215,7 +215,7 @@ export default async function IpWhitelistSettingsPage({
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>

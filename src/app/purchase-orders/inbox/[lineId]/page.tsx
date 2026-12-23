@@ -59,7 +59,7 @@ export default async function PurchaseInboxLinePage({ params }: { params: Promis
         Quay lại Hàng order về kho
       </Link>
 
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
         <p className="text-xs font-bold uppercase text-slate-400">
           {PURCHASE_ITEM_TYPE_LABEL[line.itemType]} · Phiếu {line.purchaseOrder.orderNo}
         </p>
@@ -91,13 +91,14 @@ export default async function PurchaseInboxLinePage({ params }: { params: Promis
       )}
 
       {canProcess && (
-        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="mb-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
           <h3 className="mb-4 text-lg font-bold text-slate-900">
             {line.itemType === "ASSET" ? "Nhập S/N thiết bị" : "Xác nhận nhập vật tư"}
           </h3>
           {line.itemType === "ASSET" ? (
             line.model ? (
               <SerialEntryForm
+                key={remaining /* nhập xong 1 đợt -> form mới, sạch ô */}
                 lineId={line.id}
                 remaining={remaining}
                 modelLabel={line.itemLabel}

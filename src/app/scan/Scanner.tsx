@@ -153,7 +153,7 @@ export default function Scanner() {
       )}
 
       {matches && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
           <p className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-700">
             {matches.length} thiết bị khớp với “{lastCode}” — chọn đúng máy:
           </p>
@@ -182,7 +182,7 @@ export default function Scanner() {
           e.preventDefault();
           lookup(manual);
         }}
-        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+        className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-4 shadow-sm"
       >
         <label htmlFor="manual-code" className="text-sm font-semibold text-slate-700">
           Hoặc nhập / quét chữ Asset Tag, Serial

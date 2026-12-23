@@ -313,6 +313,7 @@ model Asset {
   stockOutItems     StockOutItem[]
   repairFollowUps   RepairFollowUp[]
   inventoryAuditItems InventoryAuditItem[]
+  changeRequests    AssetChangeRequest[]
 
   @@index([assetTag])
   @@index([serialNumber])
@@ -933,3 +934,46 @@ model PurchaseOrderSettings {
   updatedAt DateTime @updatedAt
   updatedBy String?
 }
+
+// Đề xuất sửa thông tin thiết bị: IT gõ sai S/N, model, cấu hình... không tự
+// sửa được (chỉ Admin sửa) -> gửi đề xuất kèm ẢNH BẮT BUỘC (tem S/N, hộp...),
+// Admin xem cũ -> mới rồi Duyệt (áp dụng ngay) hoặc Từ chối (ghi lý do).
+// Mỗi thiết bị chỉ có tối đa 1 đề xuất PENDING (kiểm ở action).
+enum AssetChangeRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model AssetChangeRequest {
+  id            Int                      @id @default(autoincrement())
+  assetId       Int
+  status        AssetChangeRequestStatus @default(PENDING)
+  // { field: { from, to } } — chỉ các trường thay đổi (xem change-request.helpers.ts)
+  changes       Json
+  reason        String
+  requestedBy   String
+  requestedById Int?
+  createdAt     DateTime                 @default(now())
+  reviewedBy    String?
+  reviewedAt    DateTime?
+  reviewNote    String?
+  asset         Asset                    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  photos        AssetChangeRequestPhoto[]
+
+  @@index([assetId, status])
+  @@index([status, createdAt])
+}
+
+model AssetChangeRequestPhoto {
+  id         Int                @id @default(autoincrement())
+  requestId  Int
+  fileName   String
+  sizeBytes  Int
+  createdAt  DateTime           @default(now())
+  request    AssetChangeRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+}
+

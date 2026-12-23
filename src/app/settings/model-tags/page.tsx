@@ -71,7 +71,7 @@ export default async function ModelTagsSettingsPage({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
         <form className="border-b border-slate-100 p-5">
           <div className="relative">
             <Search

@@ -4,6 +4,8 @@ import { getAssetById } from "@/modules/asset/asset.service";
 import { truncateSerial } from "@/lib/format";
 import LocalDateTime from "../../components/LocalDateTime";
 import { warrantyDaysLeft } from "@/lib/warranty";
+import { depreciationLifeMonths, monthsElapsed, remainingValue } from "@/lib/depreciation";
+import { formatMoney } from "@/modules/purchase/purchase-order.helpers";
 import {
   getAssetStatusLabel,
   getHistoryActionLabel,
@@ -11,16 +13,17 @@ import {
 } from "@/modules/asset/asset.helpers";
 import { getEmployees } from "@/modules/employee/employee.service";
 import { requireLogin } from "@/modules/auth/auth.service";
-import { canEditData, ROLE_ADMIN } from "@/modules/auth/permissions";
+import { canAccessMenu, canEditData, ROLE_ADMIN } from "@/modules/auth/permissions";
 import { notFound } from "next/navigation";
 import ReturnAssetModal from "./ReturnAssetModal";
 import { defaultReturnWarehouseId } from "@/modules/warehouse/return-destination";
 import CompleteRepairForm from "./CompleteRepairForm";
 import DeleteAssetModal from "./DeleteAssetModal";
-import AssetQrCard from "./AssetQrCard";
+import AssetQrButton from "./AssetQrButton";
+import QuickActions, { type QuickAction } from "./QuickActions";
+import { cancelChangeRequestAction } from "./change-request-actions";
 import AssetHandoverText from "./AssetHandoverText";
 import StatusBadge from "../../components/StatusBadge";
-import Panel from "../../components/Panel";
 import AssignAssetForm from "./AssignAssetForm";
 import SendToRepairModal from "./SendToRepairModal";
 import TransferWarehouseForm from "./TransferWarehouseForm";
@@ -32,34 +35,24 @@ import { prisma } from "@/lib/prisma";
 import { getAssetFieldProfile } from "@/lib/asset-field-profile";
 import {
   ArrowLeft,
+  FilePen,
+  ArrowRight,
+  ArrowLeftRight,
+  Ban,
   Laptop,
-  QrCode,
   Printer,
   Pencil,
   UserRound,
   FileText,
   Download,
-  ChevronRight,
-  Calendar,
-  Cpu,
-  HardDrive,
-  Monitor,
-  Warehouse,
   Truck,
-  ShieldCheck,
-  BadgeCheck,
-  Tag,
-  Info,
-  Keyboard,
   CheckCircle2,
-  Box,
   Wrench,
   TriangleAlert,
 } from "lucide-react";
 
 // Tính năng QR Code thiết bị tạm thời chưa cần dùng — ẩn đi (không xoá code)
 // để bật lại nhanh sau này chỉ bằng cách đổi lại true, không cần viết lại.
-const SHOW_QR_CODE = false;
 
 export default async function AssetDetailPage({
   params,
@@ -126,6 +119,51 @@ export default async function AssetDetailPage({
   }
 
   const warranty = asset.warranties[0];
+  // Nguồn: phiếu order đã sinh ra thiết bị này (nhập qua Hàng về kho).
+  const sourceItem = await prisma.stockInItem.findFirst({
+    where: { assetId: asset.id, stockInSlip: { purchaseOrderLineId: { not: null } } },
+    orderBy: { id: "desc" },
+    select: {
+      stockInSlip: {
+        select: {
+          purchaseOrderLine: {
+            select: {
+              unitPrice: true,
+              purchaseOrder: { select: { id: true, orderNo: true, currency: true, receivedAt: true, orderedAt: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const sourceOrder = sourceItem?.stockInSlip.purchaseOrderLine?.purchaseOrder ?? null;
+  const canSeeOrders = canAccessMenu(currentUser.role.name, "purchaseOrders");
+  // Khấu hao còn lại — hiện cho MỌI role (theo yêu cầu, kể cả giá mua).
+  // Riêng trang phiếu order / ảnh bill vẫn chỉ Admin + Thu mua.
+  const sourceLine = sourceItem?.stockInSlip.purchaseOrderLine ?? null;
+  const buyPrice = sourceLine?.unitPrice ? Number(sourceLine.unitPrice) : null;
+  const buyDate = sourceOrder?.receivedAt ?? sourceOrder?.orderedAt ?? null;
+  const lifeMonths = depreciationLifeMonths(asset.model.category?.name, asset.model.brand);
+  const usedMonths = buyDate ? monthsElapsed(buyDate, new Date()) : null;
+  const depreciation =
+    buyPrice && buyPrice > 0 && buyDate && usedMonths !== null
+      ? {
+          price: buyPrice,
+          currency: sourceOrder?.currency ?? "",
+          buyDate,
+          used: usedMonths,
+          left: Math.max(0, lifeMonths - usedMonths),
+          value: remainingValue(buyPrice, lifeMonths, usedMonths),
+        }
+      : null;
+  // Đề xuất sửa thông tin gần nhất (chờ duyệt / bị từ chối) để hiện nhãn.
+  const latestChange = await prisma.assetChangeRequest.findFirst({
+    where: { assetId: asset.id },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, status: true, requestedBy: true, requestedById: true, createdAt: true, reviewNote: true, reviewedBy: true },
+  });
+  const pendingChange = latestChange?.status === "PENDING" ? latestChange : null;
+  const rejectedChange = latestChange?.status === "REJECTED" ? latestChange : null;
   const warrantyLeft = warrantyDaysLeft(warranty?.endDate ?? null);
   const canManageAsset = canEditData(currentUser.role.name);
   // Trang "Chỉnh sửa thiết bị" (Asset Tag/Serial/Model/cấu hình...) giờ CHỈ
@@ -217,89 +255,238 @@ ${accessoryText}
 
 Thiết bị đã được tiếp nhận về kho.`;
 
+  // Vòng % bảo hành còn lại (theo tổng thời hạn start -> end).
+  const warrantyPercent = (() => {
+    if (!warranty?.startDate || !warranty.endDate || warrantyLeft === null) return null;
+    const total = Math.round((warranty.endDate.getTime() - warranty.startDate.getTime()) / 86_400_000);
+    if (total <= 0) return warrantyLeft >= 0 ? 100 : 0;
+    return Math.max(0, Math.min(100, Math.round((warrantyLeft / total) * 100)));
+  })();
+
+  // Thao tác nhanh theo trạng thái — giữ đúng quy tắc cũ:
+  // Trong kho: bàn giao / bảo hành-hư-thanh lý; Đã cấp phát: thu hồi;
+  // Bảo trì: hoàn tất; luân chuyển cho mọi trạng thái trừ đang luân chuyển.
+  const quickActions: QuickAction[] = [];
+  if (asset.status === "IN_STOCK") {
+    quickActions.push({
+      key: "assign",
+      title: "Bàn giao thiết bị",
+      desc: "Cấp cho nhân viên: chính thức, tạm thời, cấp test…",
+      icon: <UserRound />,
+      tone: "mint",
+      content: <AssignAssetForm assetId={asset.id} employees={employees} accessories={asset.accessories} returnTo={backHref} />,
+    });
+    quickActions.push({
+      key: "repair",
+      title: "Bảo hành / Hư hỏng / Thanh lý",
+      desc: "Đưa thiết bị ra khỏi kho hoạt động",
+      icon: <Wrench />,
+      tone: "amber",
+      content: (
+        <div className="mt-3">
+          <SendToRepairModal assetId={asset.id} returnTo={backHref} />
+        </div>
+      ),
+    });
+  }
+  if (asset.status === "ASSIGNED") {
+    quickActions.push({
+      key: "return",
+      title: "Thu hồi thiết bị",
+      desc: "Thu hồi từ nhân viên, có thể gửi sửa luôn",
+      icon: <Download />,
+      tone: "sky",
+      content: (
+        <div className="mt-3">
+          <ReturnAssetModal
+            assetId={asset.id}
+            returnTo={backHref}
+            warehouseOptions={returnWarehouseOptions}
+            defaultWarehouseId={defaultReturnWarehouseId(returnWarehouseOptions, currentUser.warehouseId, asset.warehouseId)}
+          />
+        </div>
+      ),
+    });
+  }
+  if (asset.status === "REPAIR") {
+    quickActions.push({
+      key: "complete",
+      title: "Hoàn tất sửa chữa",
+      desc: "Nhận máy về kho, ghi kết quả sửa",
+      icon: <CheckCircle2 />,
+      tone: "mint",
+      content: <CompleteRepairForm assetId={asset.id} returnTo={backHref} />,
+    });
+  }
+  if (asset.status !== "IN_TRANSIT") {
+    quickActions.push({
+      key: "transfer",
+      title: "Luân chuyển kho",
+      desc: "Chuyển sang kho khác, chờ kho nhận xác nhận",
+      icon: <Truck />,
+      tone: "violet",
+      content: (
+        <TransferWarehouseForm assetId={asset.id} currentWarehouseId={asset.warehouseId} warehouses={warehouses} returnTo={backHref} />
+      ),
+    });
+  }
+  if (asset.status === "ASSIGNED" || asset.status === "IN_STOCK") {
+    const isHandover = asset.status === "ASSIGNED";
+    quickActions.push({
+      key: "copy",
+      title: isHandover ? "Copy biên bản bàn giao" : "Copy biên bản thu hồi",
+      desc: "Sao chép nội dung biên bản để gửi",
+      icon: <FileText />,
+      tone: "slate",
+      content: (
+        <div className="mt-3 grid">
+          <AssetHandoverText
+            title={isHandover ? "📦 Copy biên bản bàn giao" : "📥 Copy biên bản thu hồi"}
+            text={isHandover ? handoverText : returnText}
+          />
+        </div>
+      ),
+    });
+  }
+
   return (
     <AppLayout>
       <div className="space-y-5">
         <Link
           href={backHref}
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-blue-600"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 hover:text-teal-800"
         >
           <ArrowLeft size={16} />
-          Quay lại
+          Danh sách thiết bị
         </Link>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-5">
-            <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-blue-100 text-blue-600">
-              <Laptop size={38} />
-            </div>
-
-            <div>
-              <h2 className="text-4xl font-extrabold tracking-tight text-slate-900">
-                {deviceName}
-              </h2>
-
-              <div className="mt-3 flex items-center gap-3">
-                <span className="rounded-full bg-slate-100 px-4 py-1.5 text-sm font-bold text-slate-700">
-                  {asset.assetTag}
-                </span>
-
-                <StatusBadge status={asset.status} />
-              </div>
-            </div>
+        {/* HERO — S/N to, asset tag mờ, model + nguồn phiếu order */}
+        <section className="ui-rise flex flex-wrap items-center gap-5 rounded-3xl bg-gradient-to-br from-sky-50 via-indigo-50/70 to-pink-50 p-5 ring-1 ring-white sm:p-6">
+          <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-3xl bg-white text-sky-600 shadow-sm">
+            <Laptop size={36} />
           </div>
-
-          <div className="flex gap-3">
-            <TopButton icon={<QrCode size={18} />} label="In QR" />
-            <TopButton icon={<Printer size={18} />} label="In tem" />
+          <div className="min-w-0 flex-1">
+            <StatusBadge status={asset.status} />
+            <h1 className="mt-2 text-[28px] leading-tight font-extrabold tracking-tight break-all text-slate-900">
+              {asset.serialNumber ?? asset.assetTag}
+              <span className="ml-2 text-base font-semibold text-slate-400">· {asset.assetTag}</span>
+            </h1>
+            <p className="mt-1 text-sm text-slate-500">
+              {deviceName}
+              {sourceOrder && (
+                <>
+                  {" · Nguồn: "}
+                  {canSeeOrders ? (
+                    <Link href={`/purchase-orders/${sourceOrder.id}`} className="font-bold text-teal-700 hover:underline">
+                      {sourceOrder.orderNo}
+                    </Link>
+                  ) : (
+                    <span className="font-bold text-slate-700">{sourceOrder.orderNo}</span>
+                  )}
+                </>
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <AssetQrButton
+              assetId={asset.id}
+              title={`${asset.serialNumber ?? asset.assetTag} · ${asset.assetTag}`}
+              subtitle={deviceName}
+            />
+            <a
+              href={`/assets/${asset.id}/label`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-10 items-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50"
+            >
+              <Printer size={17} />
+              In tem
+            </a>
+            {canManageAsset && !isAdmin && !pendingChange && (
+              <Link
+                href={`/assets/${asset.id}/change-request`}
+                className="inline-flex min-h-10 items-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-amber-700 shadow-sm hover:bg-amber-50"
+              >
+                <FilePen size={17} />
+                Đề xuất sửa
+              </Link>
+            )}
             {isAdmin && (
               <Link
                 href={`/assets/${asset.id}/edit?returnTo=${encodeURIComponent(backHref)}`}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-blue-600 shadow-sm hover:bg-blue-50"
+                className="inline-flex min-h-10 items-center gap-2 rounded-2xl bg-white px-4 text-sm font-bold text-slate-800 shadow-sm hover:bg-slate-50"
               >
-                <Pencil size={18} />
-                Chỉnh sửa
+                <Pencil size={17} />
+                Sửa
               </Link>
             )}
           </div>
-        </div>
+        </section>
 
-        <section className="grid grid-cols-2 gap-4 overflow-hidden rounded-2xl sm:grid-cols-3 lg:grid-cols-6 lg:gap-0 border border-slate-200 bg-white p-5 shadow-sm">
-          <TopInfo
-            label="Loại thiết bị"
-            value={asset.model.category.name}
-            icon={<Laptop size={15} />}
-            badge
-          />
+        {pendingChange && (
+          <section className="flex flex-wrap items-center gap-3 rounded-3xl bg-amber-50 px-5 py-4 ring-1 ring-amber-200">
+            <span className="ui-pulse flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white [--ui-pulse:rgb(245_158_11/.25)]">
+              <FilePen size={17} />
+            </span>
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-bold text-amber-900">Đang chờ Admin duyệt đề xuất sửa thông tin</p>
+              <p className="text-amber-800">
+                {pendingChange.requestedBy} gửi lúc <LocalDateTime value={pendingChange.createdAt} mode="datetime" />. Thông tin
+                bên dưới là bản hiện tại, chưa đổi.
+              </p>
+            </div>
+            {isAdmin ? (
+              <Link href="/change-requests" className="rounded-2xl bg-amber-600 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">
+                Xem & duyệt →
+              </Link>
+            ) : (
+              pendingChange.requestedById === currentUser.id && (
+                <form action={cancelChangeRequestAction}>
+                  <input type="hidden" name="requestId" value={pendingChange.id} />
+                  <button type="submit" className="rounded-2xl bg-white px-4 py-2 text-sm font-bold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100">
+                    Huỷ đề xuất
+                  </button>
+                </form>
+              )
+            )}
+          </section>
+        )}
+        {rejectedChange && canManageAsset && (
+          <section className="flex flex-wrap items-center gap-3 rounded-3xl bg-rose-50 px-5 py-4 text-sm ring-1 ring-rose-100">
+            <TriangleAlert size={18} className="shrink-0 text-rose-600" />
+            <p className="min-w-0 flex-1 text-rose-800">
+              <strong>Đề xuất sửa gần nhất bị từ chối</strong>
+              {rejectedChange.reviewedBy && <> bởi {rejectedChange.reviewedBy}</>}
+              {rejectedChange.reviewNote && <> — “{rejectedChange.reviewNote}”</>}
+            </p>
+            {!isAdmin && (
+              <Link href={`/assets/${asset.id}/change-request`} className="font-bold text-rose-700 hover:underline">
+                Gửi lại đề xuất →
+              </Link>
+            )}
+          </section>
+        )}
 
-          <TopInfo
-            label="Brand / Model"
-            value={asset.model.modelName}
-            strong={asset.model.brand}
-          />
-
-          <TopInfo
-            label="Serial Number"
-            value={truncateSerial(asset.serialNumber) ?? "-"}
-            title={asset.serialNumber ?? undefined}
-          />
-
-          <TopInfo
-            label="Employee"
-            value={
-              asset.status === "ASSIGNED" ? (
-                <div>
-                  <p>{asset.currentEmployee?.fullName ?? "-"}</p>
-
+        {/* 6 Ô THÔNG TIN NHANH */}
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          <Tile label="Loại thiết bị" value={asset.model.category.name} />
+          <Tile label="Brand / Model" value={deviceName} />
+          <Tile label="Serial Number" value={truncateSerial(asset.serialNumber) ?? "-"} title={asset.serialNumber ?? undefined} />
+          <Tile
+            tone="sky"
+            label="Người dùng"
+            value={asset.status === "ASSIGNED" ? asset.currentEmployee?.fullName ?? "-" : "—"}
+            sub={
+              asset.status === "ASSIGNED" && (asset.assignmentType || assignmentDaysRemaining !== null) ? (
+                <span className="mt-1 flex flex-wrap gap-1">
                   {asset.assignmentType && (
-                    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                    <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
                       {ASSIGNMENT_TYPE_LABEL[asset.assignmentType]}
                     </span>
                   )}
-
                   {assignmentDaysRemaining !== null && (
                     <span
-                      className={`mt-1 ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${
                         assignmentDaysRemaining < 0
                           ? "bg-rose-100 text-rose-700"
                           : assignmentDaysRemaining <= 7
@@ -313,344 +500,38 @@ Thiết bị đã được tiếp nhận về kho.`;
                         : `Còn ${assignmentDaysRemaining} ngày`}
                     </span>
                   )}
-                </div>
-              ) : (
-                "-"
-              )
+                </span>
+              ) : null
             }
           />
-
-          <TopInfo
-            label="Location"
-            value={warehouseLabel}
-            icon={<Warehouse size={15} />}
-          />
-
-          <TopInfo
-            label="Ngày nhập kho"
-            value={<LocalDateTime value={asset.createdAt} />}
-            icon={<Calendar size={15} />}
-          />
+          <Tile tone="mint" label="Kho" value={warehouseLabel} />
+          <Tile tone="peach" label="Ngày nhập kho" value={<LocalDateTime value={asset.createdAt} />} />
         </section>
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:col-span-2">
-            <Panel title="Thông tin thiết bị">
-              <InfoRow
-                icon={<BadgeCheck />}
-                label="Asset Tag"
-                value={asset.assetTag}
-              />
-
-              <InfoRow
-                icon={<Tag />}
-                label="Serial Number"
-                value={truncateSerial(asset.serialNumber) ?? "-"}
-                title={asset.serialNumber ?? undefined}
-              />
-
-              <InfoRow
-                icon={<Laptop />}
-                label="Loại thiết bị"
-                value={asset.model.category.name}
-              />
-
-              <InfoRow
-                icon={<Box />}
-                label="Brand / Model"
-                value={`${asset.model.brand} / ${asset.model.modelName}`}
-              />
-
-              <InfoRow
-                icon={<Info />}
-                label="Status"
-                value={statusLabel}
-                badge
-              />
-
-              <InfoRow
-                icon={<Warehouse />}
-                label="Location"
-                value={warehouseLabel}
-              />
-
-              <InfoRow
-                icon={<Calendar />}
-                label="Ngày nhập kho"
-                value={<LocalDateTime value={asset.createdAt} />}
-              />
-
-              <InfoRow
-                icon={<Pencil />}
-                label="Ghi chú"
-                value={asset.note ?? "-"}
-              />
-            </Panel>
-
-            <Panel title="Cấu hình">
-              {fieldProfile.showCpu && (
-                <InfoRow
-                  icon={<Cpu />}
-                  label={fieldProfile.cpuLabel}
-                  value={asset.actualCpu ?? asset.model.defaultCpu ?? "-"}
-                />
-              )}
-
-              {fieldProfile.showRam && (
-                <InfoRow
-                  icon={<HardDrive />}
-                  label="RAM"
-                  value={asset.actualRam ?? asset.model.defaultRam ?? "-"}
-                />
-              )}
-
-              {fieldProfile.showStorage && (
-                <InfoRow
-                  icon={<HardDrive />}
-                  label={fieldProfile.storageLabel}
-                  value={asset.actualStorage ?? asset.model.defaultStorage ?? "-"}
-                />
-              )}
-
-              {fieldProfile.showScreen && (
-                <InfoRow
-                  icon={<Monitor />}
-                  label="Màn hình"
-                  value={asset.actualScreen ?? asset.model.defaultScreen ?? "-"}
-                />
-              )}
-
-              {fieldProfile.showGpu && (
-                <InfoRow
-                  icon={<Cpu />}
-                  label="GPU"
-                  value={asset.actualGpu ?? asset.model.defaultGpu ?? "-"}
-                />
-              )}
-
-              {fieldProfile.showColor && (
-                <InfoRow
-                  icon={<Keyboard />}
-                  label="Màu sắc"
-                  value={asset.color ?? "-"}
-                />
-              )}
-
-              <InfoRow
-                icon={<Info />}
-                label="Tình trạng"
-                value={asset.condition ?? "-"}
-              />
-            </Panel>
-
-            <Panel title="Phụ kiện đi kèm">
-              {asset.accessories.length === 0 ? (
-                <p className="text-sm text-slate-500">Không có phụ kiện</p>
-              ) : (
-                asset.accessories.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between border-b border-slate-100 py-3 last:border-b-0"
-                  >
-                    <div className="flex items-center gap-3">
-                      <CheckCircle2 size={18} className="text-emerald-500" />
-                      <span className="font-medium text-slate-800">
-                        {item.name}
-                      </span>
-                    </div>
-
-                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700">
-                      x{item.quantity}
-                    </span>
-                  </div>
-                ))
-              )}
-            </Panel>
-
-            <Panel title="Bảo hành">
-              {warranty ? (
-                <>
-                  <InfoRow
-                    icon={<ShieldCheck />}
-                    label="Nhà bảo hành"
-                    value={warranty.provider ?? "-"}
-                  />
-
-                  <InfoRow
-                    icon={<Calendar />}
-                    label="Ngày bắt đầu"
-                    value={
-                      warranty.startDate ? (
-                        <LocalDateTime value={warranty.startDate} />
-                      ) : (
-                        "-"
-                      )
-                    }
-                  />
-
-                  <InfoRow
-                    icon={<Calendar />}
-                    label="Ngày kết thúc"
-                    value={
-                      warranty.endDate ? (
-                        <LocalDateTime value={warranty.endDate} />
-                      ) : (
-                        "-"
-                      )
-                    }
-                  />
-
-                  {warrantyLeft !== null && (
-                    <InfoRow
-                      icon={<ShieldCheck />}
-                      label="Tình trạng"
-                      value={
-                        warrantyLeft >= 0 ? (
-                          <span className="font-bold text-emerald-600">
-                            Còn {warrantyLeft} ngày bảo hành
-                          </span>
-                        ) : (
-                          <span className="font-bold text-rose-600">Hết bảo hành</span>
-                        )
-                      }
-                    />
-                  )}
-
-                  <InfoRow
-                    icon={<Info />}
-                    label="Ghi chú"
-                    value={warranty.note ?? "-"}
-                  />
-                </>
-              ) : (
-                <p className="text-sm text-slate-500">
-                  Chưa có thông tin bảo hành
-                </p>
-              )}
-            </Panel>
-          </div>
-
-          <div className="space-y-5">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="flex min-w-0 flex-col gap-5">
             {canManageAsset && (
-              <Panel title="Thao tác nhanh">
-                {/* Chỉ thiết bị đang TRONG KHO (chưa gán ai) mới được bàn
-                    giao — thiết bị đã cấp phát rồi thì phải Thu hồi trước
-                    mới bàn giao tiếp cho người khác được, tránh 1 thiết bị
-                    bị gán chồng cho 2 nhân viên cùng lúc. */}
-                {asset.status === "IN_STOCK" && (
-                  <ActionCard
-                    icon={<UserRound />}
-                    title="Bàn giao thiết bị"
-                    desc="Giao thiết bị cho nhân viên"
-                    color="blue"
-                  >
-                    <AssignAssetForm
-                    assetId={asset.id}
-                    employees={employees}
-                    accessories={asset.accessories}
-                    returnTo={backHref}
-                  />
-                  </ActionCard>
-                )}
+              <section className="ui-rise rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+                <h2 className="mb-3 text-base font-bold text-slate-900">Thao tác nhanh</h2>
+                <QuickActions actions={quickActions} />
 
-                {/* Thiết bị đang Trong kho (chưa từng bàn giao ai) cần đưa ra
-                    khỏi kho hoạt động — trước đây chỉ có đường "Gửi sửa
-                    chữa" qua luồng Thu hồi (chỉ áp dụng thiết bị Đã cấp
-                    phát), nên máy dạng này không có cách nào chuyển trạng
-                    thái. Gộp cả 3 hướng (Gửi bảo hành/Hư hỏng -> Bảo trì,
-                    Chờ thanh lý -> Thanh lý) vào 1 action card duy nhất. */}
-                {asset.status === "IN_STOCK" && (
-                  <ActionCard
-                    icon={<Wrench />}
-                    title="Gửi bảo hành / Hư hỏng / Thanh lý"
-                    desc="Đưa thiết bị ra khỏi kho hoạt động"
-                    color="orange"
-                  >
-                    <SendToRepairModal assetId={asset.id} returnTo={backHref} />
-                  </ActionCard>
-                )}
-
-                {/* Chỉ thiết bị ĐANG được cấp phát cho ai đó mới thu hồi
-                    được — trong kho thì không có ai để thu hồi từ. */}
-                {asset.status === "ASSIGNED" && (
-                  <ActionCard
-                    icon={<Download />}
-                    title="Thu hồi thiết bị"
-                    desc="Thu hồi thiết bị từ nhân viên"
-                    color="orange"
-                  >
-                    <div className="mt-4">
-                      <ReturnAssetModal
-                        assetId={asset.id}
-                        returnTo={backHref}
-                        warehouseOptions={returnWarehouseOptions}
-                        defaultWarehouseId={defaultReturnWarehouseId(
-                          returnWarehouseOptions,
-                          currentUser.warehouseId,
-                          asset.warehouseId
-                        )}
-                      />
-                    </div>
-                  </ActionCard>
-                )}
-
-                {/* Thiết bị đang gửi sửa chữa/bảo hành — chỉ có 1 thao tác
-                    khả dụng là đánh dấu đã sửa xong để đưa về Trong kho. */}
-                {asset.status === "REPAIR" && (
-                  <ActionCard
-                    icon={<Wrench />}
-                    title="Hoàn tất sửa chữa/bảo hành"
-                    desc="Đưa thiết bị về Trong kho sau khi sửa xong"
-                    color="orange"
-                  >
-                    <CompleteRepairForm assetId={asset.id} returnTo={backHref} />
-                  </ActionCard>
-                )}
-
-                {/* Thiết bị đang có lượt luân chuyển kho chờ xác nhận — hiện
-                    rõ context (từ đâu, đến đâu, ai gửi, khi nào, ghi chú) và
-                    nút Xác nhận/Từ chối NẾU currentUser thuộc phạm vi kho
-                    ĐÍCH (inScopeByPendingTransfer đã tính sẵn ở trên, dùng
-                    chung với gate xem trang). Nếu currentUser chỉ thuộc kho
-                    NGUỒN (người gửi) thì chỉ xem được thông tin, không thấy
-                    2 nút này — đúng người mới xác nhận được. */}
+                {/* Đang luân chuyển: hiện rõ từ đâu -> đâu; nút Xác nhận/Từ chối
+                    chỉ cho người thuộc kho ĐÍCH. */}
                 {asset.status === "IN_TRANSIT" && (
-                  <ActionCard
-                    icon={<Truck />}
-                    title="Đang luân chuyển kho"
-                    desc="Chờ kho đích xác nhận nhập kho"
-                    color="violet"
-                  >
-                    <div className="mt-2 space-y-1.5 text-sm text-slate-600">
-                      <p>
-                        Từ kho:{" "}
-                        <span className="font-semibold text-slate-900">
-                          {asset.warehouse
-                            ? `${asset.warehouse.code} - ${asset.warehouse.name}`
-                            : "-"}
-                        </span>
-                      </p>
-                      <p>
-                        Đến kho:{" "}
-                        <span className="font-semibold text-slate-900">
-                          {asset.pendingTransferToWarehouse
-                            ? `${asset.pendingTransferToWarehouse.code} - ${asset.pendingTransferToWarehouse.name}`
-                            : "-"}
-                        </span>
-                      </p>
-                      <p>Người gửi: {asset.pendingTransferBy ?? "-"}</p>
-                      {asset.pendingTransferNote && (
-                        <p>Ghi chú: {asset.pendingTransferNote}</p>
-                      )}
-                    </div>
-
-                    {inScopeByPendingTransfer && (
-                      <div className="mt-4 flex flex-wrap items-center gap-2">
-                        <RejectTransferModal
-                          assetId={asset.id}
-                          assetTag={asset.assetTag}
-                          returnTo={backHref}
-                        />
+                  <div className="mt-3 rounded-2xl bg-violet-50 p-4 text-sm text-violet-900 ring-1 ring-violet-100">
+                    <p>
+                      Từ <strong>{asset.warehouse ? `${asset.warehouse.code} - ${asset.warehouse.name}` : "-"}</strong> →{" "}
+                      <strong>
+                        {asset.pendingTransferToWarehouse
+                          ? `${asset.pendingTransferToWarehouse.code} - ${asset.pendingTransferToWarehouse.name}`
+                          : "-"}
+                      </strong>
+                      {" · "}Người gửi: {asset.pendingTransferBy ?? "-"}
+                      {asset.pendingTransferNote && <> · Ghi chú: “{asset.pendingTransferNote}”</>}
+                    </p>
+                    {inScopeByPendingTransfer ? (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <RejectTransferModal assetId={asset.id} assetTag={asset.assetTag} returnTo={backHref} />
                         <ConfirmTransferButton
                           assetId={asset.id}
                           assetTag={asset.assetTag}
@@ -662,114 +543,160 @@ Thiết bị đã được tiếp nhận về kho.`;
                           returnTo={backHref}
                         />
                       </div>
+                    ) : (
+                      <p className="mt-1 text-xs text-violet-700">IT kho nhận bấm Xác nhận hoặc Từ chối.</p>
                     )}
-                  </ActionCard>
-                )}
-
-                {asset.status !== "IN_STOCK" &&
-                  asset.status !== "ASSIGNED" &&
-                  asset.status !== "REPAIR" &&
-                  asset.status !== "IN_TRANSIT" && (
-                    <p className="text-sm text-slate-500">
-                      Thiết bị đang ở trạng thái &quot;{statusLabel}&quot;, không
-                      có thao tác bàn giao/thu hồi phù hợp.
-                    </p>
-                  )}
-
-                {/* Luân chuyển kho không phụ thuộc trạng thái bàn giao — cho
-                    phép cả khi thiết bị đang trong kho lẫn đang cấp phát (VD:
-                    nhân viên chuyển văn phòng/chi nhánh mang theo thiết bị).
-                    Trừ khi đang IN_TRANSIT — đã có 1 lượt chờ xác nhận rồi,
-                    không cho tạo chồng thêm lượt mới (transferWarehouseAction
-                    cũng đã chặn ở server, ẩn form đi luôn cho đỡ rối). */}
-                {asset.status !== "IN_TRANSIT" && (
-                  <ActionCard
-                    icon={<Truck />}
-                    title="Luân chuyển kho"
-                    desc="Chuyển thiết bị sang kho khác"
-                    color="violet"
-                  >
-                    <TransferWarehouseForm
-                      assetId={asset.id}
-                      currentWarehouseId={asset.warehouseId}
-                      warehouses={warehouses}
-                      returnTo={backHref}
-                    />
-                  </ActionCard>
-                )}
-
-                <ActionCard
-                  icon={<FileText />}
-                  title="Copy biên bản"
-                  desc={
-                    asset.status === "ASSIGNED"
-                      ? "Sao chép biên bản bàn giao"
-                      : asset.status === "IN_STOCK"
-                        ? "Sao chép biên bản thu hồi"
-                        : "Không có biên bản phù hợp"
-                  }
-                  color="emerald"
-                >
-                  <div className="mt-4 grid gap-3">
-                    {asset.status === "ASSIGNED" && (
-                      <AssetHandoverText
-                        title="📦 Copy biên bản bàn giao"
-                        text={handoverText}
-                      />
-                    )}
-
-                    {asset.status === "IN_STOCK" && (
-                      <AssetHandoverText
-                        title="📥 Copy biên bản thu hồi"
-                        text={returnText}
-                      />
-                    )}
-
-                    {asset.status !== "ASSIGNED" &&
-                      asset.status !== "IN_STOCK" && (
-                        <p className="text-sm text-slate-500">
-                          Thiết bị đang ở trạng thái &quot;{statusLabel}
-                          &quot;, không có biên bản để copy.
-                        </p>
-                      )}
                   </div>
-                </ActionCard>
-              </Panel>
+                )}
+              </section>
             )}
 
-            {SHOW_QR_CODE && (
-              <AssetQrCard assetId={asset.id} assetTag={asset.assetTag} />
-            )}
+            <section className="ui-rise flex flex-1 flex-col rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+              <h2 className="mb-3 text-base font-bold text-slate-900">Thông tin thiết bị</h2>
+              <div className="grid gap-x-8 gap-y-5 md:grid-cols-3">
+                <InfoGroup title="Định danh" tone="text-sky-700">
+                  <KV label="Asset tag" value={asset.assetTag} />
+                  <KV label="Serial Number" value={truncateSerial(asset.serialNumber) ?? "-"} title={asset.serialNumber ?? undefined} />
+                  <KV label="Loại thiết bị" value={asset.model.category.name} />
+                  <KV label="Brand / Model" value={deviceName} />
+                  <KV label="Trạng thái" value={statusLabel} />
+                </InfoGroup>
+                <InfoGroup title="Cấu hình" tone="text-violet-700">
+                  {fieldProfile.showCpu && (
+                    <KV label={fieldProfile.cpuLabel} value={asset.actualCpu ?? asset.model.defaultCpu ?? "-"} />
+                  )}
+                  {fieldProfile.showRam && <KV label="RAM" value={asset.actualRam ?? asset.model.defaultRam ?? "-"} />}
+                  {fieldProfile.showStorage && (
+                    <KV label={fieldProfile.storageLabel} value={asset.actualStorage ?? asset.model.defaultStorage ?? "-"} />
+                  )}
+                  {fieldProfile.showScreen && (
+                    <KV label="Màn hình" value={asset.actualScreen ?? asset.model.defaultScreen ?? "-"} />
+                  )}
+                  {fieldProfile.showGpu && <KV label="GPU" value={asset.actualGpu ?? asset.model.defaultGpu ?? "-"} />}
+                  {!fieldProfile.showCpu && !fieldProfile.showRam && !fieldProfile.showStorage && !fieldProfile.showScreen && !fieldProfile.showGpu && (
+                    <p className="text-sm text-slate-400">Loại thiết bị này không có thông số cấu hình.</p>
+                  )}
+                </InfoGroup>
+                <InfoGroup title="Kho & tình trạng" tone="text-emerald-700">
+                  <KV label="Kho" value={warehouseLabel} />
+                  <KV label="Ngày nhập kho" value={<LocalDateTime value={asset.createdAt} />} />
+                  {fieldProfile.showColor && <KV label="Màu sắc" value={asset.color ?? "-"} />}
+                  <KV label="Tình trạng" value={asset.condition ?? "-"} />
+                  <KV label="Ghi chú" value={asset.note ?? "-"} />
+                </InfoGroup>
+              </div>
+              <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+                <span className="mr-1 text-xs font-bold text-amber-700">Phụ kiện đi kèm</span>
+                {asset.accessories.length === 0 ? (
+                  <span className="text-sm text-slate-400">Không có phụ kiện</span>
+                ) : (
+                  asset.accessories.map((item) => (
+                    <span
+                      key={item.id}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800"
+                    >
+                      <CheckCircle2 size={15} className="text-emerald-500" />
+                      {item.name}
+                      {item.quantity > 1 && <span className="text-xs font-bold">x{item.quantity}</span>}
+                    </span>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
 
-            {/* Chỉ Admin thấy khu vực này — xoá là hành động phá huỷ dữ
-                liệu gốc không thể hoàn tác (khác các thao tác vận hành khác
-                mà IT cũng làm được), dùng cho trường hợp nhập nhầm/nhập
-                trùng thiết bị lúc nhập kho. */}
-            {isAdmin && (
-              <Panel title="Vùng nguy hiểm">
-                <p className="mb-4 text-sm text-slate-500">
-                  Chỉ xoá khi thiết bị được nhập nhầm/nhập trùng thông tin.
-                  Thiết bị đang thực sự sử dụng thì nên chuyển kho/thu hồi
-                  thay vì xoá.
-                </p>
+          <div className="flex flex-col gap-5">
+            <section className="ui-rise rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+              <div className="mb-3 flex items-center gap-3">
+                <WarrantyRing percent={warrantyPercent} />
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">Bảo hành</h2>
+                  {!warranty ? (
+                    <span className="text-xs text-slate-400">Chưa có thông tin</span>
+                  ) : warrantyLeft === null ? (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">Chưa rõ thời hạn</span>
+                  ) : warrantyLeft >= 0 ? (
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                      Còn hiệu lực · {warrantyLeft >= 60 ? `${Math.floor(warrantyLeft / 30)} tháng` : `${warrantyLeft} ngày`}
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">Hết bảo hành</span>
+                  )}
+                </div>
+              </div>
+              {warranty && (
+                <div>
+                  <KV label="Nhà bảo hành" value={warranty.provider ?? "-"} />
+                  <KV
+                    label="Thời hạn"
+                    value={
+                      <>
+                        {warranty.startDate ? <LocalDateTime value={warranty.startDate} /> : "-"} →{" "}
+                        {warranty.endDate ? <LocalDateTime value={warranty.endDate} /> : "-"}
+                      </>
+                    }
+                  />
+                  <KV label="Ghi chú" value={warranty.note ?? "-"} />
+                </div>
+              )}
+            </section>
 
-                <DeleteAssetModal
-                  assetId={asset.id}
-                  assetLabel={`${asset.assetTag} — ${deviceName} (SN: ${asset.serialNumber})`}
-                  returnTo={backHref}
-                />
-              </Panel>
-            )}
+            <section className="ui-rise flex flex-1 flex-col rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-slate-900">Khấu hao còn lại</h2>
+                <span
+                  className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-700"
+                  title="Thời gian khấu hao theo quy định công ty cho loại thiết bị này"
+                >
+                  {lifeMonths} tháng
+                </span>
+              </div>
+              {depreciation ? (
+                <>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-2xl font-extrabold tracking-tight text-slate-900">
+                      {formatMoney(depreciation.value)}{" "}
+                      <span className="text-sm font-semibold text-slate-400">{depreciation.currency}</span>
+                    </p>
+                    <span className="text-xs font-bold text-violet-700">
+                      còn {Math.round((depreciation.left / lifeMonths) * 100)}%
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2 overflow-hidden rounded-full bg-violet-50">
+                    <div
+                      className="ui-grow h-full rounded-full bg-violet-400"
+                      style={{ width: `${Math.round((depreciation.left / lifeMonths) * 100)}%` }}
+                    />
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <MiniStat label="Ngày mua" value={<LocalDateTime value={depreciation.buyDate} />} />
+                    <MiniStat label="Đã dùng" value={`${depreciation.used}/${lifeMonths} th`} />
+                  </div>
+                  <p className="mt-auto pt-3 text-[11px] text-slate-400">
+                    ({formatMoney(depreciation.price)} / {lifeMonths}) × ({lifeMonths} − {Math.min(depreciation.used, lifeMonths)})
+                  </p>
+                </>
+              ) : (
+                <div className="flex flex-1 flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-violet-50 via-pink-50/60 to-amber-50 px-4 py-6 text-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/mascot-chicken-sm.png" alt="" className="ui-hover h-24 w-24 object-contain drop-shadow-[0_8px_10px_rgb(109_40_217/0.15)]" />
+                  <p className="mt-3 text-sm font-bold text-slate-800">Máy này chưa có giá mua</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-500">
+                    Nên chưa tính được khấu hao. Bạn nhắn ITP một tiếng để được bổ sung nhé!
+                  </p>
+                </div>
+              )}
+            </section>
           </div>
         </div>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-lg font-bold text-slate-900">Timeline</h3>
+        <section className="ui-rise rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-slate-900">Timeline</h2>
 
             <Link
               href={`/activity?assetId=${asset.id}`}
-              className="text-sm font-semibold text-blue-600 hover:text-blue-700"
+              className="text-sm font-semibold text-teal-700 underline-offset-2 hover:underline"
             >
               Xem tất cả
             </Link>
@@ -778,7 +705,7 @@ Thiết bị đã được tiếp nhận về kho.`;
           {asset.histories.length === 0 ? (
             <p className="text-sm text-slate-500">Chưa có lịch sử thao tác</p>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {/* Chỉ hiện tối đa 10 dòng gần nhất ở đây — query đã lấy dư 1
                   dòng (take: 11) để biết còn nhiều hơn hay không, xem đầy đủ
                   thì bấm "Xem tất cả" ở trên. */}
@@ -823,6 +750,7 @@ Thiết bị đã được tiếp nhận về kho.`;
                 // - Luân chuyển kho: Từ kho cũ -> Đến kho mới
                 // - Còn lại (nhập/xuất kho, sửa chữa, thanh lý, cập nhật...):
                 //   giữ nguyên hiển thị theo nhân viên như trước.
+                const tl = TIMELINE_STYLE[history.action] ?? TIMELINE_STYLE.UPDATE;
                 let fromLabel = fromEmployeeLabel;
                 let toLabel = toEmployeeLabel;
 
@@ -838,44 +766,24 @@ Thiết bị đã được tiếp nhận về kho.`;
                 }
 
                 return (
-                  <div
-                    key={history.id}
-                    className="relative border-l-2 border-slate-200 pl-6"
-                  >
-                    <div className="absolute -left-[7px] top-1 h-3 w-3 rounded-full bg-emerald-500" />
-
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-6">
-                      <div>
-                        <p className="font-bold text-slate-900">
-                          {getHistoryActionLabel(history.action)}
-                        </p>
-
-                        <p className="mt-1 text-sm text-slate-500">
-                          <LocalDateTime value={history.createdAt} mode="datetime" />
-                        </p>
-                      </div>
-
-                      <div className="text-sm text-slate-600">
-                        <p className="font-semibold text-slate-700">Từ</p>
-                        <p>{fromLabel}</p>
-                      </div>
-
-                      <div className="text-sm text-slate-600">
-                        <p className="font-semibold text-slate-700">Đến</p>
-                        <p>{toLabel}</p>
-                      </div>
-
-                      <div className="text-sm text-slate-600">
-                        <p className="font-semibold text-slate-700">
-                          Thực hiện bởi
-                        </p>
-                        <p>{history.createdBy ?? "-"}</p>
-                      </div>
-
-                      <div className="text-sm text-slate-600">
-                        <p className="font-semibold text-slate-700">Ghi chú</p>
-                        <p>{history.note ?? "-"}</p>
-                      </div>
+                  <div key={history.id} className="flex gap-3">
+                    <span
+                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${tl.tone}`}
+                    >
+                      {tl.icon}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-sm font-bold text-slate-900">{getHistoryActionLabel(history.action)}</p>
+                      <p className="text-xs text-slate-400">
+                        <LocalDateTime value={history.createdAt} mode="datetime" />
+                      </p>
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm sm:grid-cols-4">
+                      <TimelineCell label="Từ" value={fromLabel} />
+                      <TimelineCell label="Đến" value={toLabel} />
+                      <TimelineCell label="Người thực hiện" value={history.createdBy ?? "-"} />
+                      <TimelineCell label="Ghi chú" value={history.note ?? "-"} />
                     </div>
 
                     {history.action === "TRANSFER" && history.toEmployeeId !== null && (
@@ -906,157 +814,143 @@ Thiết bị đã được tiếp nhận về kho.`;
                         canDelete={isAdmin}
                       />
                     )}
+                    </div>
                   </div>
                 );
               })}
             </div>
           )}
         </section>
+
+        {/* Chỉ Admin — xoá là phá huỷ dữ liệu gốc, dùng khi nhập nhầm/trùng. */}
+        {isAdmin && (
+          <section className="flex flex-wrap items-center gap-3 rounded-3xl bg-rose-50/70 px-5 py-4 ring-1 ring-rose-100">
+            <span className="text-sm font-bold text-rose-700">Vùng nguy hiểm · chỉ Admin</span>
+            <span className="min-w-0 flex-1 text-sm text-slate-500">
+              Chỉ xoá khi thiết bị nhập nhầm/nhập trùng. Xoá vĩnh viễn thiết bị và toàn bộ lịch sử, không thể hoàn tác.
+            </span>
+            <DeleteAssetModal
+              assetId={asset.id}
+              assetLabel={`${asset.assetTag} — ${deviceName} (SN: ${asset.serialNumber})`}
+              returnTo={backHref}
+            />
+          </section>
+        )}
       </div>
     </AppLayout>
   );
 }
 
-function TopButton({
-  icon,
-  label,
-}: {
-  icon: React.ReactNode;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-blue-600 shadow-sm hover:bg-blue-50"
-    >
-      {icon}
-      {label}
-    </button>
-  );
-}
+const TILE_TONE = {
+  white: "bg-white ring-slate-100",
+  sky: "bg-sky-50 ring-sky-100",
+  mint: "bg-emerald-50 ring-emerald-100",
+  peach: "bg-orange-50 ring-orange-100",
+} as const;
+const TILE_LABEL = {
+  white: "text-slate-400",
+  sky: "text-sky-700",
+  mint: "text-emerald-700",
+  peach: "text-orange-700",
+} as const;
 
-function TopInfo({
+function Tile({
   label,
   value,
-  strong,
-  icon,
-  badge,
+  sub,
   title,
+  tone = "white",
 }: {
   label: string;
   value: React.ReactNode;
-  strong?: string;
-  icon?: React.ReactNode;
-  badge?: boolean;
+  sub?: React.ReactNode;
   title?: string;
+  tone?: keyof typeof TILE_TONE;
 }) {
   return (
-    <div className="min-w-0 border-r border-slate-100 px-5 last:border-r-0">
-      <p className="mb-2 text-xs font-bold text-slate-500">{label}</p>
-
-      {badge ? (
-        <span
-          className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-sm font-bold text-blue-600"
-          title={title}
-        >
-          {icon}
-          {value}
-        </span>
-      ) : (
-        <div className="text-sm text-slate-700">
-          {strong && <p className="font-bold text-slate-900">{strong}</p>}
-
-          <div className="flex items-start gap-2">
-            {icon && <span className="mt-0.5 text-emerald-500">{icon}</span>}
-            <span className="break-all" title={title}>
-              {value}
-            </span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function InfoRow({
-  icon,
-  label,
-  value,
-  badge,
-  title,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: React.ReactNode;
-  badge?: boolean;
-  title?: string;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-3 py-2">
-      <div className="flex shrink-0 items-center gap-3 text-slate-600">
-        <span className="text-slate-400">{icon}</span>
-        <span className="text-sm font-medium">{label}</span>
+    <div className={`ui-rise min-w-0 rounded-2xl p-4 shadow-sm ring-1 ${TILE_TONE[tone]}`}>
+      <p className={`text-xs font-semibold ${TILE_LABEL[tone]}`}>{label}</p>
+      <div className="mt-1 text-sm font-bold break-words text-slate-900" title={title}>
+        {value}
       </div>
-
-      {badge ? (
-        <span
-          className="rounded-full bg-slate-100 px-3 py-1 text-sm font-bold text-slate-700"
-          title={title}
-        >
-          {value}
-        </span>
-      ) : (
-        <span
-          className="break-all text-right text-sm font-semibold text-slate-800"
-          title={title}
-        >
-          {value}
-        </span>
-      )}
+      {sub}
     </div>
   );
 }
 
-function ActionCard({
-  icon,
-  title,
-  desc,
-  color,
-  children,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
-  color: "blue" | "orange" | "emerald" | "violet";
-  children?: React.ReactNode;
-}) {
-  const theme = {
-    blue: "bg-blue-600",
-    orange: "bg-orange-500",
-    emerald: "bg-emerald-600",
-    violet: "bg-violet-600",
-  };
-
+function InfoGroup({ title, tone, children }: { title: string; tone: string; children: React.ReactNode }) {
   return (
-    <div className="mb-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm last:mb-0">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <div
-            className={`flex h-12 w-12 items-center justify-center rounded-xl text-white ${theme[color]}`}
-          >
-            {icon}
-          </div>
-
-          <div>
-            <p className="font-bold text-slate-900">{title}</p>
-            <p className="text-sm text-slate-500">{desc}</p>
-          </div>
-        </div>
-
-        <ChevronRight size={20} className="text-slate-400" />
-      </div>
-
-      {children}
+    <div className="min-w-0">
+      <p className={`mb-1 text-xs font-bold ${tone}`}>{title}</p>
+      <div className="divide-y divide-slate-50">{children}</div>
     </div>
   );
 }
+
+function KV({ label, value, title }: { label: string; value: React.ReactNode; title?: string }) {
+  return (
+    <div className="flex items-start justify-between gap-3 py-2 text-[13px]">
+      <span className="shrink-0 text-slate-400">{label}</span>
+      <span className="min-w-0 text-right font-semibold break-words text-slate-800" title={title}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="min-w-0 rounded-2xl bg-slate-50 px-2.5 py-2">
+      <p className="text-[11px] text-slate-400">{label}</p>
+      <p className="truncate text-[13px] font-bold text-slate-800">{value}</p>
+    </div>
+  );
+}
+
+function TimelineCell({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[11px] text-slate-400">{label}</p>
+      <p className="font-semibold break-words text-slate-800">{value}</p>
+    </div>
+  );
+}
+
+// Vòng tròn % bảo hành còn lại.
+function WarrantyRing({ percent }: { percent: number | null }) {
+  const r = 20;
+  const c = 2 * Math.PI * r;
+  const p = percent ?? 0;
+  const color = percent === null ? "#cbd5e1" : p > 25 ? "#10b981" : p > 0 ? "#f59e0b" : "#f43f5e";
+  return (
+    <div className="relative h-12 w-12 shrink-0">
+      <svg viewBox="0 0 48 48" className="h-12 w-12 -rotate-90">
+        <circle cx="24" cy="24" r={r} fill="none" stroke="#f1f5f9" strokeWidth="5" />
+        <circle
+          cx="24"
+          cy="24"
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={`${(c * p) / 100} ${c}`}
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-[11px] font-extrabold text-slate-700">
+        {percent === null ? "—" : `${p}%`}
+      </span>
+    </div>
+  );
+}
+
+const TIMELINE_STYLE: Record<string, { tone: string; icon: React.ReactNode }> = {
+  TRANSFER: { tone: "bg-sky-50 text-sky-700", icon: <ArrowRight size={15} /> },
+  RETURN: { tone: "bg-emerald-50 text-emerald-700", icon: <ArrowLeft size={15} /> },
+  STOCK_IN: { tone: "bg-amber-50 text-amber-700", icon: <Download size={15} /> },
+  STOCK_OUT: { tone: "bg-slate-100 text-slate-600", icon: <ArrowRight size={15} /> },
+  WAREHOUSE_TRANSFER: { tone: "bg-violet-50 text-violet-700", icon: <ArrowLeftRight size={15} /> },
+  REPAIR: { tone: "bg-orange-50 text-orange-700", icon: <Wrench size={15} /> },
+  RETIRE: { tone: "bg-rose-50 text-rose-700", icon: <Ban size={15} /> },
+  UPDATE: { tone: "bg-slate-100 text-slate-600", icon: <Pencil size={15} /> },
+};

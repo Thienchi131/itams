@@ -77,7 +77,7 @@ export default async function SupplyDetailPage({
           {canEdit && (
             <Link
               href={`/supplies/${supply.id}/edit`}
-              className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-2 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             >
               <Edit size={16} />
               Sửa thông tin
@@ -86,7 +86,7 @@ export default async function SupplyDetailPage({
         </div>
 
         <div className={`grid gap-5 ${canEdit ? "grid-cols-3" : "grid-cols-1"}`}>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-6 shadow-sm">
             <p className="text-sm text-slate-500">Tồn kho hiện tại</p>
             <p
               className={`mt-1 flex items-center gap-2 text-3xl font-extrabold ${
@@ -111,7 +111,7 @@ export default async function SupplyDetailPage({
           )}
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
           <div className="border-b border-slate-100 p-5">
             <h3 className="font-bold text-slate-900">
               Lịch sử giao dịch (20 gần nhất)

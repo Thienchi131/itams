@@ -22,10 +22,14 @@ import {
   ClipboardCheck,
   ShoppingCart,
   PackageOpen,
+  PackagePlus,
+  Wrench,
+  FilePen,
 } from "lucide-react";
 
 import { requireLogin } from "@/modules/auth/auth.service";
-import { canAccessMenu, canEditData, ROLE_IT, ROLE_PURCHASING } from "@/modules/auth/permissions";
+import { canAccessMenu, canEditData, ROLE_ADMIN, ROLE_IT, ROLE_PURCHASING } from "@/modules/auth/permissions";
+import { countPendingChangeRequests } from "@/modules/asset/change-request.service";
 import {
   canUsePurchaseMenu,
   countNeedsFixOrders,
@@ -43,16 +47,21 @@ import {
 } from "@/modules/asset/asset.service";
 
 import AppMenuLink from "./AppMenuLink";
+import SidebarNav, { MenuGroup } from "./SidebarNav";
 import AppTopbar from "./AppTopbar";
 import NotificationBell from "./NotificationBell";
 import RejectedTransferBanner from "./RejectedTransferBanner";
+import AlertCard from "./AlertCard";
 import LoginReminders from "./LoginReminders";
 
 export default async function AppLayout({
   children,
   hideTopbar = false,
+  hero,
 }: {
   children: React.ReactNode;
+  // Khối đầu trang (VD lời chào ở Dashboard) — hiện TRÊN các thẻ nhắc việc.
+  hero?: React.ReactNode;
   // Dashboard tự vẽ banner riêng có chuông thông báo lồng bên trong, nên
   // không cần hàng topbar mặc định (tránh 1 dải trống phía trên banner).
   hideTopbar?: boolean;
@@ -108,10 +117,12 @@ export default async function AppLayout({
   const showPurchaseOrders = canUsePurchaseMenu(roleName, "purchaseOrders", purchaseEnabled);
   const showPurchaseInbox = canUsePurchaseMenu(roleName, "purchaseInbox", purchaseEnabled);
   // Nhắc việc: IT = dòng hàng order đã về chờ nhập; Thu mua = phiếu kho báo sai lệch.
-  const purchaseInboxCount =
-    showPurchaseInbox && roleName === ROLE_IT
-      ? await countPendingInboxLines(user.regionWarehouseIds)
-      : 0;
+  // Số trên menu "Hàng về kho": cả Admin lẫn IT đều thấy (Admin để theo dõi kho
+  // nào chậm nhập). Banner + popup nhắc việc vẫn chỉ dành cho IT.
+  const purchaseInboxMenuCount = showPurchaseInbox
+    ? await countPendingInboxLines(user.regionWarehouseIds)
+    : 0;
+  const purchaseInboxCount = roleName === ROLE_IT ? purchaseInboxMenuCount : 0;
   // KHOÁ CỨNG: IT có dòng hàng order quá 2 ngày chưa nhập S/N (kho mình phụ
   // trách) -> mọi trang khác đều bị đưa về trang nhập cho tới khi xong (hoặc
   // báo sai lệch dòng đó). Chỉ chừa các trang /purchase-orders/inbox.
@@ -127,6 +138,8 @@ export default async function AppLayout({
       redirect("/purchase-orders/inbox?locked=1");
     }
   }
+  // Đề xuất sửa thông tin thiết bị chờ Admin duyệt — số trên menu Quản trị.
+  const changeRequestCount = roleName === ROLE_ADMIN ? await countPendingChangeRequests() : 0;
   const purchaseNeedsFixCount =
     showPurchaseOrders && roleName === ROLE_PURCHASING ? await countNeedsFixOrders() : 0;
 
@@ -145,7 +158,7 @@ export default async function AppLayout({
   }));
 
   return (
-    <main className="min-h-screen bg-[#f4f8fc] text-slate-900">
+    <main className="min-h-screen bg-[#f6f7fb] text-slate-900">
       <LoginReminders
         handoverTotal={handoverPhotoData.myTotal}
         handoverOverdue={handoverPhotoData.myOverdue}
@@ -163,166 +176,156 @@ export default async function AppLayout({
         className="fixed inset-0 z-30 hidden bg-black/40 peer-checked:block lg:!hidden"
       />
 
-      {/* Sidebar */}
-      <aside className="fixed left-0 top-0 z-40 h-screen w-64 -translate-x-full overflow-hidden bg-gradient-to-b from-[#5B93F5] via-[#3E74E8] to-[#2C58C9] text-white transition-transform duration-200 peer-checked:translate-x-0 lg:translate-x-0">
+      {/* Sidebar — giao diện mới: nền trắng, menu chia theo nhóm việc,
+          khung chọn trượt (SidebarNav). */}
+      <aside className="fixed left-0 top-0 z-40 flex h-screen w-60 -translate-x-full flex-col overflow-hidden border-r border-slate-200/70 bg-white text-slate-700 transition-transform duration-200 peer-checked:translate-x-0 lg:translate-x-0">
         {/* Logo */}
-        <div className="p-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center">
-              {/* eslint-disable-next-line @next/next/no-img-element -- ảnh
-                  tĩnh nhỏ trong public/, không cần qua pipeline tối ưu ảnh
-                  của Next (đỡ phụ thuộc "sharp" lúc chạy trong Docker image). */}
-              <img
-                src="/mascot-chicken-sm.png"
-                alt="ITAMS mascot"
-                className="h-full w-full object-contain"
-              />
-            </div>
-
-            <div>
-              <h1 className="text-lg font-bold leading-tight">ITAMS</h1>
-
-              <p className="text-[11px] leading-4 text-blue-100">
-                IT Asset Management
-                <br />
-                System
-              </p>
-            </div>
+        <div className="flex items-center gap-2 px-4 pb-3 pt-4">
+          {/* eslint-disable-next-line @next/next/no-img-element -- ảnh
+              tĩnh nhỏ trong public/, không cần qua pipeline tối ưu ảnh
+              của Next (đỡ phụ thuộc "sharp" lúc chạy trong Docker image). */}
+          <img src="/mascot-chicken-sm.png" alt="ITAMS mascot" className="h-9 w-9 shrink-0 object-contain" />
+          <div>
+            <p className="text-base font-extrabold leading-tight tracking-tight text-slate-900">itams</p>
+            <p className="text-xs text-slate-500">IT Asset Management</p>
           </div>
         </div>
 
-        {/* Menu */}
-        <nav className="mt-2 space-y-1 px-3">
+        <SidebarNav>
           {canAccessMenu(roleName, "dashboard") && (
-            <AppMenuLink
-              href="/"
-              icon={<Home size={18} />}
-              label="Dashboard"
-            />
+            <MenuGroup title="Hôm nay">
+              <AppMenuLink href="/" icon={<Home size={17} />} label="Tổng quan" />
+            </MenuGroup>
           )}
 
-          {canAccessMenu(roleName, "assets") && (
-            <AppMenuLink
-              href="/assets"
-              icon={<Monitor size={18} />}
-              label="Quản lý tài sản"
-            />
+          {(canAccessMenu(roleName, "assets") || canAccessMenu(roleName, "supplies") || canAccessMenu(roleName, "models")) && (
+            <MenuGroup title="Tài sản">
+              {canAccessMenu(roleName, "assets") && (
+                <AppMenuLink
+                  href="/assets"
+                  icon={<Monitor size={17} />}
+                  label="Thiết bị"
+                  exclude={["/assets/stock-in", "/assets/transfers", "/assets/handover-photos"]}
+                />
+              )}
+              {canAccessMenu(roleName, "assets") && (
+                <AppMenuLink href="/scan" icon={<ScanLine size={17} />} label="Quét mã" />
+              )}
+              {canAccessMenu(roleName, "supplies") && (
+                <AppMenuLink href="/supplies" icon={<Package size={17} />} label="Vật tư" />
+              )}
+              {canAccessMenu(roleName, "models") && (
+                <AppMenuLink href="/models" icon={<BookOpen size={17} />} label="Model Library" />
+              )}
+            </MenuGroup>
           )}
 
-          {canAccessMenu(roleName, "assets") && (
-            <AppMenuLink
-              href="/scan"
-              icon={<ScanLine size={18} />}
-              label="Quét mã thiết bị"
-            />
+          {(canEditData(roleName) || canAccessMenu(roleName, "inventory")) && (
+            <MenuGroup title="Nghiệp vụ kho">
+              {canEditData(roleName) && (
+                <AppMenuLink href="/assets/stock-in" icon={<PackagePlus size={17} />} label="Nhập kho" />
+              )}
+              {canEditData(roleName) && (
+                <AppMenuLink
+                  href="/assets/transfers"
+                  icon={<Truck size={17} />}
+                  label="Luân chuyển"
+                  badge={pendingTransfers.length}
+                />
+              )}
+              {canEditData(roleName) && (
+                <AppMenuLink
+                  href="/assets/handover-photos"
+                  icon={<ImageIcon size={17} />}
+                  label="Ảnh bàn giao"
+                  badge={overdueHandoverPhotoCount}
+                />
+              )}
+              {canAccessMenu(roleName, "inventory") && (
+                <AppMenuLink href="/inventory" icon={<ClipboardCheck size={17} />} label="Kiểm kê" />
+              )}
+            </MenuGroup>
           )}
 
-          {canAccessMenu(roleName, "inventory") && (
-            <AppMenuLink
-              href="/inventory"
-              icon={<ClipboardCheck size={18} />}
-              label="Kiểm kê kho"
-            />
+          {(showPurchaseOrders || showPurchaseInbox) && (
+            <MenuGroup title="Thu mua">
+              {showPurchaseOrders && (
+                <AppMenuLink
+                  href="/purchase-orders"
+                  icon={<ShoppingCart size={17} />}
+                  label="Phiếu order"
+                  exclude={["/purchase-orders/inbox"]}
+                  badge={purchaseNeedsFixCount}
+                />
+              )}
+              {showPurchaseInbox && (
+                <AppMenuLink
+                  href="/purchase-orders/inbox"
+                  icon={<PackageOpen size={17} />}
+                  label="Hàng về kho"
+                  badge={purchaseInboxMenuCount}
+                />
+              )}
+            </MenuGroup>
           )}
 
-          {showPurchaseOrders && (
-            <AppMenuLink
-              href="/purchase-orders"
-              icon={<ShoppingCart size={18} />}
-              label="Order hàng"
-              exclude={["/purchase-orders/inbox"]}
-            />
+          {(canAccessMenu(roleName, "employees") || canAccessMenu(roleName, "reports")) && (
+            <MenuGroup title="Phân tích">
+              {canAccessMenu(roleName, "employees") && (
+                <AppMenuLink href="/employees" icon={<Users size={17} />} label="Nhân viên" />
+              )}
+              {canAccessMenu(roleName, "reports") && (
+                <AppMenuLink href="/reports" icon={<FileBarChart size={17} />} label="Báo cáo" />
+              )}
+            </MenuGroup>
           )}
 
-          {showPurchaseInbox && (
-            <AppMenuLink
-              href="/purchase-orders/inbox"
-              icon={<PackageOpen size={18} />}
-              label="Hàng order về kho"
-            />
+          {(canAccessMenu(roleName, "users") || canAccessMenu(roleName, "settings")) && (
+            <MenuGroup title="Quản trị">
+              {roleName === ROLE_ADMIN && (
+                <AppMenuLink
+                  href="/change-requests"
+                  icon={<FilePen size={17} />}
+                  label="Đề xuất sửa"
+                  badge={changeRequestCount}
+                />
+              )}
+              {canAccessMenu(roleName, "users") && (
+                <AppMenuLink href="/users" icon={<ShieldUser size={17} />} label="Tài khoản" />
+              )}
+              {canAccessMenu(roleName, "settings") && (
+                <AppMenuLink href="/settings" icon={<Settings size={17} />} label="Cài đặt" />
+              )}
+            </MenuGroup>
           )}
-
-          {canAccessMenu(roleName, "models") && (
-            <AppMenuLink
-              href="/models"
-              icon={<BookOpen size={18} />}
-              label="Model Library"
-            />
-          )}
-
-          {canAccessMenu(roleName, "supplies") && (
-            <AppMenuLink
-              href="/supplies"
-              icon={<Package size={18} />}
-              label="Vật tư"
-            />
-          )}
-
-          {canAccessMenu(roleName, "employees") && (
-            <AppMenuLink
-              href="/employees"
-              icon={<Users size={18} />}
-              label="Quản lý nhân viên"
-            />
-          )}
-
-          {canAccessMenu(roleName, "reports") && (
-            <AppMenuLink
-              href="/reports"
-              icon={<FileBarChart size={18} />}
-              label="Báo cáo"
-            />
-          )}
-
-          {canAccessMenu(roleName, "users") && (
-            <AppMenuLink
-              href="/users"
-              icon={<ShieldUser size={18} />}
-              label="Quản lý tài khoản"
-            />
-          )}
-
-          {canAccessMenu(roleName, "settings") && (
-            <AppMenuLink
-              href="/settings"
-              icon={<Settings size={18} />}
-              label="Cài đặt"
-            />
-          )}
-        </nav>
+        </SidebarNav>
 
         {/* User Card */}
-        <div className="absolute bottom-4 left-3 right-3">
-          <div className="rounded-2xl border border-white/10 bg-white/10 p-3 backdrop-blur">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-sm font-bold text-slate-900">
-                {user.fullName.charAt(0)}
-              </div>
-
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{user.fullName}</p>
-
-                <span className="mt-1 inline-flex rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-medium text-white">
-                  {user.role.name}
-                </span>
-              </div>
+        <div className="border-t border-slate-100 p-2.5">
+          <div className="flex items-center gap-2.5 px-1">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-100 text-sm font-bold text-orange-800">
+              {user.fullName.charAt(0)}
             </div>
-
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold text-slate-900">{user.fullName}</p>
+              <p className="truncate text-xs text-slate-500">{user.role.name}</p>
+            </div>
             <Link
               href="/change-password"
-              className="mt-3 flex items-center gap-2.5 rounded-xl border border-white/10 px-3 py-2 text-sm font-medium text-blue-100 transition hover:bg-white/10"
+              title="Đổi mật khẩu"
+              aria-label="Đổi mật khẩu"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-900"
             >
               <KeyRound size={16} />
-              Đổi mật khẩu
             </Link>
-
             <form action={logoutAction}>
               <button
                 type="submit"
-                className="mt-2 flex w-full items-center gap-2.5 rounded-xl border border-white/10 px-3 py-2 text-left text-sm font-medium text-red-300 transition hover:bg-red-500/10"
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-rose-500 hover:bg-rose-50 hover:text-rose-700"
               >
                 <LogOut size={16} />
-                Đăng xuất
               </button>
             </form>
           </div>
@@ -330,7 +333,7 @@ export default async function AppLayout({
       </aside>
 
       {/* Content */}
-      <section className="min-h-screen lg:ml-64">
+      <section className="min-h-screen lg:ml-60">
         {/* Thanh trên cùng chỉ hiện ở màn hình hẹp — nút mở menu */}
         <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
           <label
@@ -340,10 +343,10 @@ export default async function AppLayout({
             <Menu size={20} />
             <span className="sr-only">Mở menu</span>
           </label>
-          <span className="flex-1 text-base font-bold text-slate-900">ITAMS</span>
+          <span className="flex-1 text-base font-extrabold tracking-tight text-slate-900">itams</span>
           <Link
             href="/scan"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-teal-700 px-3 text-sm font-bold text-white"
           >
             <ScanLine size={18} />
             Quét mã
@@ -356,122 +359,87 @@ export default async function AppLayout({
             được), làm mất luôn điều kiện needsFollowUp thì banner mới tự hết.
             Đặt TRÊN topbar (kể cả các trang hideTopbar như Dashboard) để
             không trang nào lọt lưới. */}
-        {needsFollowUpAssets.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-6 py-3">
-            <div className="flex items-center gap-2.5 text-rose-700">
-              <TriangleAlert size={18} className="shrink-0" />
-              <p className="text-sm font-semibold">
-                Có {needsFollowUpAssets.length} thiết bị sửa chữa/bảo hành quá
-                hạn cần bạn cập nhật hướng xử lý.
-              </p>
-            </div>
-
-            <Link
-              href="/assets/warranty"
-              className="shrink-0 rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-rose-700"
-            >
-              Cập nhật ngay
-            </Link>
-          </div>
-        )}
-
-        {/* Banner riêng cho lượt luân chuyển kho đang chờ xác nhận — tách
-            khỏi banner hướng xử lý ở trên vì áp dụng cho đối tượng khác
-            (theo phạm vi kho, không theo role) và trỏ tới trang khác
-            (/assets/transfers). Cả 2 banner có thể cùng hiện song song nếu
-            tài khoản vừa có thiết bị sửa chữa quá hạn vừa có lượt luân
-            chuyển chờ xác nhận — không loại trừ nhau. */}
-        {pendingTransfers.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-200 bg-violet-50 px-6 py-3">
-            <div className="flex items-center gap-2.5 text-violet-700">
-              <Truck size={18} className="shrink-0" />
-              <p className="text-sm font-semibold">
-                Có {pendingTransfers.length} thiết bị đang chuyển đến kho bạn,
-                cần xác nhận nhập kho.
-              </p>
-            </div>
-
-            <Link
-              href="/assets/transfers"
-              className="shrink-0 rounded-lg bg-violet-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-violet-700"
-            >
-              Xác nhận ngay
-            </Link>
-          </div>
-        )}
-
+        {/* Khoá trang khi hàng order về quá hạn — giữ dải đỏ đậm toàn bề ngang
+            vì đây là trạng thái bị chặn, không phải nhắc việc thường. */}
         {purchaseOverdueCount > 0 && (
-          <div className="flex flex-wrap items-center gap-2.5 border-b border-rose-300 bg-rose-600 px-6 py-3 text-white">
-            <TriangleAlert size={18} className="shrink-0" />
-            <p className="text-sm font-bold">
-              Có {purchaseOverdueCount} dòng hàng order đã về quá 2 ngày chưa nhập S/N. Các trang khác bị
-              khoá cho tới khi bạn nhập xong (hoặc &quot;Báo sai lệch&quot; nếu hàng thực tế không khớp).
+          <div className="flex flex-wrap items-center gap-3 bg-gradient-to-r from-rose-600 to-rose-500 px-5 py-3 text-white">
+            <span className="ui-pulse flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/20">
+              <TriangleAlert size={18} />
+            </span>
+            <p className="text-sm">
+              <strong>Có {purchaseOverdueCount} dòng hàng order đã về quá 2 ngày chưa nhập S/N.</strong>{" "}
+              Các trang khác bị khoá cho tới khi bạn nhập xong (hoặc &quot;Báo sai lệch&quot; nếu hàng thực tế không khớp).
             </p>
           </div>
         )}
 
-        {purchaseInboxCount > 0 && purchaseOverdueCount === 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-6 py-3">
-            <div className="flex items-center gap-2.5 text-blue-700">
-              <PackageOpen size={18} className="shrink-0" />
-              <p className="text-sm font-semibold">
-                Có {purchaseInboxCount} dòng hàng order đã về kho bạn, chờ nhập S/N / xác nhận số lượng.
-              </p>
-            </div>
-            <Link
-              href="/purchase-orders/inbox"
-              className="shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-blue-700"
-            >
-              Nhập ngay
-            </Link>
+        {hero && <div className="px-4 pt-4 sm:px-5">{hero}</div>}
+
+        {/* Nhắc việc: KHÔNG có nút "x" — chỉ tự hết khi đã xử lý xong việc. */}
+        {(needsFollowUpAssets.length > 0 ||
+          pendingTransfers.length > 0 ||
+          (purchaseInboxCount > 0 && purchaseOverdueCount === 0) ||
+          purchaseNeedsFixCount > 0 ||
+          overdueHandoverPhotoCount > 0) && (
+          <div className="grid gap-3 px-4 pt-4 sm:px-5 xl:grid-cols-2">
+            {needsFollowUpAssets.length > 0 && (
+              <AlertCard
+                tone="rose"
+                icon={<Wrench size={18} />}
+                title={`${needsFollowUpAssets.length} thiết bị sửa chữa/bảo hành quá hạn`}
+                desc="Cần bạn cập nhật hướng xử lý: gia hạn, sửa xong hoặc không sửa được"
+                href="/assets/warranty"
+                cta="Cập nhật"
+              />
+            )}
+            {pendingTransfers.length > 0 && (
+              <AlertCard
+                tone="violet"
+                icon={<Truck size={18} />}
+                title={`${pendingTransfers.length} thiết bị đang chuyển đến kho bạn`}
+                desc="Kiểm tra máy rồi xác nhận nhập kho"
+                href="/assets/transfers"
+                cta="Xác nhận"
+              />
+            )}
+            {purchaseInboxCount > 0 && purchaseOverdueCount === 0 && (
+              <AlertCard
+                tone="teal"
+                icon={<PackageOpen size={18} />}
+                title={`${purchaseInboxCount} dòng hàng order đã về kho bạn`}
+                desc="Nhập S/N hoặc xác nhận số lượng — quá 2 ngày sẽ bị khoá trang"
+                href="/purchase-orders/inbox"
+                cta="Nhập ngay"
+              />
+            )}
+            {purchaseNeedsFixCount > 0 && (
+              <AlertCard
+                tone="rose"
+                icon={<ShoppingCart size={18} />}
+                title={`${purchaseNeedsFixCount} phiếu order bị kho báo sai lệch`}
+                desc="Kho đã báo lại dòng không khớp — cần bạn sửa phiếu"
+                href="/purchase-orders?status=NEEDS_FIX"
+                cta="Sửa phiếu"
+              />
+            )}
+            {overdueHandoverPhotoCount > 0 && (
+              <AlertCard
+                tone="amber"
+                icon={<ImageIcon size={18} />}
+                title={`${overdueHandoverPhotoCount} nhân viên chưa có ảnh bàn giao`}
+                desc={`Đã quá ${HANDOVER_PHOTO_DUE_DAYS} ngày kể từ lúc nhận thiết bị`}
+                href="/assets/handover-photos"
+                cta="Bổ sung"
+              />
+            )}
           </div>
         )}
 
-        {purchaseNeedsFixCount > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-6 py-3">
-            <div className="flex items-center gap-2.5 text-rose-700">
-              <ShoppingCart size={18} className="shrink-0" />
-              <p className="text-sm font-semibold">
-                Có {purchaseNeedsFixCount} phiếu order bị kho báo sai lệch, cần bạn sửa lại.
-              </p>
-            </div>
-            <Link
-              href="/purchase-orders?status=NEEDS_FIX"
-              className="shrink-0 rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-rose-700"
-            >
-              Sửa ngay
-            </Link>
-          </div>
-        )}
-
-        {overdueHandoverPhotoCount > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-6 py-3">
-            <div className="flex items-center gap-2.5 text-amber-800">
-              <ImageIcon size={18} className="shrink-0" />
-              <p className="text-sm font-semibold">
-                Có {overdueHandoverPhotoCount} nhân viên nhận thiết bị đã quá{" "}
-                {HANDOVER_PHOTO_DUE_DAYS} ngày nhưng chưa có ảnh xác nhận bàn giao.
-              </p>
-            </div>
-
-            <Link
-              href="/assets/handover-photos"
-              className="shrink-0 rounded-lg bg-amber-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-amber-700"
-            >
-              Bổ sung ngay
-            </Link>
-          </div>
-        )}
-
-        {/* Banner "to" cho kho nguồn khi lượt chuyển đi bị từ chối — xem
-            RejectedTransferBanner.tsx và getRecentlyRejectedTransfers
-            (asset.service.ts). Tự ẩn khi user bấm "Đã xem" (đánh dấu đã đọc
-            chuông thông báo), không cần thêm field/migration riêng. */}
         <RejectedTransferBanner items={rejectedTransfers} />
 
         {!hideTopbar && <AppTopbar bell={<NotificationBell />} />}
 
-        <div className="p-4 sm:p-6">{children}</div>
+        <div className="ui-page p-4 sm:p-5">{children}</div>
       </section>
     </main>
   );

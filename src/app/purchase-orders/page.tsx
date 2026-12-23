@@ -1,10 +1,11 @@
 import AppLayout from "../components/AppLayout";
 import Link from "next/link";
 import { PurchaseOrderStatus } from "@prisma/client";
-import { Ban, Eye, Plus, ShoppingCart } from "lucide-react";
+import { Ban, Eye, Plus, Send, ShoppingCart } from "lucide-react";
 import LocalDateTime from "../components/LocalDateTime";
 import { getPurchaseOrders, requirePurchaseAccess } from "@/modules/purchase/purchase-order.service";
-import { cancelPurchaseOrderAction } from "./actions";
+import { cancelPurchaseOrderAction, placePurchaseOrderAction } from "./actions";
+import ConfirmActionButton from "../components/ConfirmActionButton";
 import ReceiveOrderButton from "./ReceiveOrderButton";
 import ReasonConfirmButton from "./ReasonConfirmButton";
 import {
@@ -56,7 +57,7 @@ export default async function PurchaseOrdersPage({
         </div>
         <Link
           href="/purchase-orders/new"
-          className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:shadow-md"
+          className="inline-flex items-center gap-2 rounded-2xl bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:shadow-md"
         >
           <Plus size={18} />
           Tạo phiếu order
@@ -80,7 +81,7 @@ export default async function PurchaseOrdersPage({
         })}
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-3xl bg-white shadow-sm ring-1 ring-slate-100">
         <table className="w-full min-w-[1000px] text-sm">
           <thead className="whitespace-nowrap bg-slate-50 text-slate-500">
             <tr>
@@ -139,6 +140,19 @@ export default async function PurchaseOrdersPage({
                     <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
                       {order.status === "ORDERED" && (
                         <ReceiveOrderButton orderId={order.id} orderNo={order.orderNo} returnTo={listUrl} compact />
+                      )}
+                      {order.status === "DRAFT" && (
+                        <form action={placePurchaseOrderAction}>
+                          <input type="hidden" name="orderId" value={order.id} />
+                          <input type="hidden" name="returnTo" value={listUrl} />
+                          <ConfirmActionButton
+                            label="Đặt hàng"
+                            confirmTitle={`Đặt hàng phiếu ${order.orderNo}?`}
+                            confirmMessage="Xác nhận đã gửi đơn cho nhà cung cấp. Vẫn sửa được phiếu cho tới khi hàng về."
+                            confirmLabel="Đặt hàng"
+                            icon={<Send size={15} />}
+                          />
+                        </form>
                       )}
                       {canCancelPurchaseOrder(order.status) && (
                         <ReasonConfirmButton

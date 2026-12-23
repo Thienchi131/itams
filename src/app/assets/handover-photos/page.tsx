@@ -93,7 +93,7 @@ export default async function HandoverPhotosPendingPage({
       </div>
 
       {groups.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+        <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-10 text-center shadow-sm">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
             <ImageIcon size={28} />
           </div>
@@ -104,7 +104,7 @@ export default async function HandoverPhotosPendingPage({
           {groups.map((group) => (
             <details
               key={group.employee.id}
-              className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+              className="group overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-100"
             >
               <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 p-4 hover:bg-blue-50/40 sm:p-5 [&::-webkit-details-marker]:hidden">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">

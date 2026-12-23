@@ -116,7 +116,7 @@ export default async function BackupSettingsPage({
         </div>
       )}
 
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
         <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-slate-800">
           <Laptop size={16} className="text-indigo-600" />
           Máy backup ngoài
@@ -204,7 +204,7 @@ export default async function BackupSettingsPage({
         )}
       </div>
 
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
         <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
           <DatabaseBackup size={16} className="text-blue-600" />
           Tạo backup mới
@@ -216,7 +216,7 @@ export default async function BackupSettingsPage({
         <CreateBackupForm />
       </div>
 
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-6 rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
         <h3 className="mb-4 flex items-center gap-2 text-sm font-bold text-slate-800">
           <RotateCcw size={16} className="text-amber-600" />
           Danh sách backup ({backups.length})
@@ -300,7 +300,7 @@ export default async function BackupSettingsPage({
         )}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="rounded-3xl bg-white shadow-sm ring-1 ring-slate-100 p-5 shadow-sm">
         <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-800">
           <UploadCloud size={16} className="text-slate-500" />
           Khôi phục từ file tải lên

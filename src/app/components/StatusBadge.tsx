@@ -15,7 +15,7 @@ export default function StatusBadge({
 }) {
   const config: Record<string, string> = {
     IN_STOCK: "bg-emerald-100 text-emerald-700 ring-emerald-200",
-    ASSIGNED: "bg-blue-100 text-blue-700 ring-blue-200",
+    ASSIGNED: "bg-sky-100 text-sky-700 ring-sky-200",
     REPAIR: "bg-orange-100 text-orange-700 ring-orange-200",
     RETIRED: "bg-slate-100 text-slate-700 ring-slate-200",
     LOST: "bg-red-100 text-red-700 ring-red-200",
@@ -35,7 +35,7 @@ export default function StatusBadge({
 
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 font-bold ring-1 ${
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 font-bold ring-1 ring-inset ${
         size === "xs" ? "text-xs" : "text-sm"
       } ${config[status] ?? "bg-slate-100 text-slate-700 ring-slate-200"}`}
     >
