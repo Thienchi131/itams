@@ -278,20 +278,6 @@ export async function getPendingHandoverPhotosByEmployee(warehouseIds?: number[]
 }
 
 /**
- * Số NHÂN VIÊN có ít nhất 1 thiết bị đã QUÁ HẠN bổ sung ảnh bàn giao — dùng
- * cho banner ở AppLayout.
- */
-export async function countEmployeesWithOverdueHandoverPhotos(warehouseIds?: number[] | null) {
-  const pending = await getPendingHandoverPhotos(warehouseIds);
-  const employeeIds = new Set(
-    pending
-      .filter((item) => item.status.kind === "overdue")
-      .map((item) => item.asset.currentEmployeeId)
-  );
-  return employeeIds.size;
-}
-
-/**
  * Dữ liệu cho AppLayout trong 1 lần query: số NHÂN VIÊN có thiết bị quá hạn
  * (banner chung) + phần RIÊNG của người đang đăng nhập với tư cách NGƯỜI CẤP
  * PHÁT (createdBy = fullName) — dùng cho popup nhắc bổ sung ảnh khi họ login.

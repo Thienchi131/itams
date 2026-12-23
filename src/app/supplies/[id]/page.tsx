@@ -30,6 +30,10 @@ export default async function SupplyDetailPage({
   const canEdit = canEditData(currentUser.role.name);
 
   const { id } = await params;
+
+  // id không phải số dương -> 404 thay vì lỗi 500 từ Prisma.
+
+  if (!/^\d+$/.test(id) || Number(id) <= 0) notFound();
   const supply = await getSupplyById(Number(id));
 
   if (!supply) notFound();

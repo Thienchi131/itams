@@ -18,6 +18,10 @@ export default async function EditUserPage({
 
   const { id } = await params;
 
+  // id không phải số dương -> 404 thay vì lỗi 500 từ Prisma.
+
+  if (!/^\d+$/.test(id) || Number(id) <= 0) notFound();
+
   const [user, roles, regions, unassignedWarehouses] = await Promise.all([
     prisma.user.findUnique({
       where: { id: Number(id) },

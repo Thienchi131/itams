@@ -32,10 +32,7 @@ function checkConfirmPhrase(formData: FormData): string | null {
   return null;
 }
 
-export async function createBackupAction(
-  _prevState: BackupActionState,
-  _formData: FormData
-): Promise<BackupActionState> {
+export async function createBackupAction(): Promise<BackupActionState> {
   const currentUser = await requireRole(["Admin"]);
 
   try {

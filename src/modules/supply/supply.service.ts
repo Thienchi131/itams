@@ -37,13 +37,3 @@ export function isLowStock(supply: { quantity: number; minQuantity: number }) {
   return supply.minQuantity > 0 && supply.quantity <= supply.minQuantity;
 }
 
-export async function countLowStockSupplies(warehouseIds?: number[] | null) {
-  const supplies = await prisma.supply.findMany({
-    where: {
-      minQuantity: { gt: 0 },
-      ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
-    },
-  });
-
-  return supplies.filter((s) => s.quantity <= s.minQuantity).length;
-}

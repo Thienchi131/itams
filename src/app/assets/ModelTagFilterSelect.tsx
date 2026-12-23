@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Tags } from "lucide-react";
 
 // Dropdown lọc theo tag gắn cho Model ở Cài đặt > Tag Model (🆗 Cấp phát
-// được / 🅱️ Backup) — cùng pattern <select> đơn giản như StatusFilterSelect
+// được / 🅱️ Backup) — cùng pattern <select> đơn giản như các bộ lọc khác
 // (chỉ 2 lựa chọn cố định, không cần combobox tìm kiếm như Brand/Category).
 export default function ModelTagFilterSelect({
   selectedModelTag,

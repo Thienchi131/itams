@@ -35,6 +35,9 @@ export default function LocalDateTime({
   const [text, setText] = useState(() => format(value, mode, "UTC"));
 
   useEffect(() => {
+    // Có chủ đích: server render theo UTC, sau khi mount mới đổi sang múi giờ
+    // của máy người xem (tránh lệch hydration).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setText(format(value, mode));
   }, [value, mode]);
 

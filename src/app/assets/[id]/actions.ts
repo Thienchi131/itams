@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import { removeChangeRequestPhotoFiles } from "@/modules/asset/change-request.service";
 import { requireRole, assertWarehouseScope } from "@/modules/auth/auth.service";
 import { AssetStatus, AssignmentType, HistoryAction } from "@prisma/client";
 import { redirect } from "next/navigation";
@@ -963,6 +964,14 @@ export async function deleteAssetAction(
       select: { fileName: true },
     })
   ).map((photo) => photo.fileName);
+  // Ảnh bằng chứng của đề xuất sửa thông tin: dòng DB cascade theo Asset,
+  // file trên đĩa xoá sau khi xoá thiết bị thành công.
+  const changeRequestPhotoFiles = (
+    await prisma.assetChangeRequestPhoto.findMany({
+      where: { request: { assetId } },
+      select: { fileName: true },
+    })
+  ).map((photo) => photo.fileName);
 
   // Asset không có onDelete: Cascade ở các bảng con (cố tình, để tránh mất
   // dữ liệu ngoài ý muốn ở những chỗ khác) — phải tự xoá hết bản ghi liên
@@ -981,6 +990,7 @@ export async function deleteAssetAction(
   for (const fileName of new Set(photoFileNames)) {
     await removeHandoverPhotoFileIfUnreferenced(fileName);
   }
+  await removeChangeRequestPhotoFiles(changeRequestPhotoFiles);
 
   // Ghi vào AuditLog thay vì AssetHistory — AssetHistory của chính thiết bị
   // này vừa bị xoá sạch cùng lúc, ghi vào đó thì mất luôn bằng chứng, không

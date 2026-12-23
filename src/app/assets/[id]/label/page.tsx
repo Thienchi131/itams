@@ -8,8 +8,10 @@ import LabelSheet from "./LabelSheet";
 export default async function AssetLabelPage({ params }: { params: Promise<{ id: string }> }) {
   const currentUser = await requireLogin();
   const { id } = await params;
+  const assetId = Number(id);
+  if (!Number.isInteger(assetId) || assetId <= 0) notFound();
   const asset = await prisma.asset.findUnique({
-    where: { id: Number(id) },
+    where: { id: assetId },
     select: {
       id: true,
       assetTag: true,

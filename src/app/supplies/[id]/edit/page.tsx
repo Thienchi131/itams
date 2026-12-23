@@ -13,6 +13,10 @@ export default async function EditSupplyPage({
   const currentUser = await requireRole([ROLE_ADMIN, ROLE_IT]);
 
   const { id } = await params;
+
+  // id không phải số dương -> 404 thay vì lỗi 500 từ Prisma.
+
+  if (!/^\d+$/.test(id) || Number(id) <= 0) notFound();
   const supply = await prisma.supply.findUnique({
     where: { id: Number(id) },
     include: { warehouse: true },

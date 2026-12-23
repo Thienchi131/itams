@@ -1,47 +1,4 @@
 import { prisma } from "@/lib/prisma";
-import { HistoryAction } from "@prisma/client";
-import { getCurrentUser } from "@/modules/auth/auth.service";
-
-// Lưu ý: tất cả luồng chuyển kho/bàn giao hiện tại (assets/[id]/actions.ts,
-// employees/[id]/actions.ts, assets/import/actions.ts) đang gọi thẳng
-// prisma.assetHistory.create() thay vì qua hàm này, nên đã tự truyền đủ
-// fromWarehouseId/toWarehouseId. Hàm dùng chung này trước đây thiếu 2 field
-// đó — bổ sung cho đầy đủ/đúng schema, phòng khi có chỗ khác bắt đầu dùng
-// lại hàm này thay vì gọi prisma trực tiếp.
-export async function createAssetHistory({
-  assetId,
-  action,
-  fromEmployeeId,
-  toEmployeeId,
-  fromWarehouseId,
-  toWarehouseId,
-  note,
-  createdBy,
-}: {
-  assetId: number;
-  action: HistoryAction;
-  fromEmployeeId?: number | null;
-  toEmployeeId?: number | null;
-  fromWarehouseId?: number | null;
-  toWarehouseId?: number | null;
-  note?: string | null;
-  createdBy?: string;
-}) {
-  const author = createdBy ?? (await getCurrentUser())?.fullName ?? "System";
-
-  return prisma.assetHistory.create({
-    data: {
-      assetId,
-      action,
-      fromEmployeeId,
-      toEmployeeId,
-      fromWarehouseId,
-      toWarehouseId,
-      note,
-      createdBy: author,
-    },
-  });
-}
 
 export async function getAssetHistories(
   page: number = 1,

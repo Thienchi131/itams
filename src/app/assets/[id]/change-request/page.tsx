@@ -12,8 +12,10 @@ import ChangeRequestForm from "./ChangeRequestForm";
 export default async function ChangeRequestPage({ params }: { params: Promise<{ id: string }> }) {
   const currentUser = await requireRole([ROLE_ADMIN, ROLE_IT]);
   const { id } = await params;
+  const assetId = Number(id);
+  if (!Number.isInteger(assetId) || assetId <= 0) notFound();
   const asset = await prisma.asset.findUnique({
-    where: { id: Number(id) },
+    where: { id: assetId },
     include: { model: true, accessories: { select: { name: true } } },
   });
   if (!asset) notFound();

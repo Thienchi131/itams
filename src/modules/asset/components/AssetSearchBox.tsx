@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 export default function AssetSearchBox() {
   const router = useRouter();
@@ -13,9 +13,13 @@ export default function AssetSearchBox() {
 
   // Đồng bộ lại ô input nếu param "q" trên URL đổi từ nơi khác (VD: bấm link
   // xoá bộ lọc) — không tự bắn request tìm kiếm ở đây, chỉ cập nhật hiển thị.
-  useEffect(() => {
+  // (Cập nhật ngay trong lúc render khi prop đổi — cách React khuyến nghị,
+  // thay cho useEffect + setState.)
+  const [prevQ, setPrevQ] = useState(currentQ);
+  if (currentQ !== prevQ) {
+    setPrevQ(currentQ);
     setKeyword(currentQ);
-  }, [currentQ]);
+  }
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const value = e.target.value;

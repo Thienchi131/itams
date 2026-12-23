@@ -26,6 +26,10 @@ export default async function StockInSlipDetailPage({
   await requireRole(["Admin"]);
 
   const { id } = await params;
+
+  // id không phải số dương -> 404 thay vì lỗi 500 từ Prisma.
+
+  if (!/^\d+$/.test(id) || Number(id) <= 0) notFound();
   const slipId = Number(id);
 
   const slip = await getStockInSlipById(slipId);

@@ -76,6 +76,7 @@ export default async function AssetDetailPage({
       : "/assets";
 
   const currentUser = await requireLogin();
+  if (!Number.isInteger(Number(id)) || Number(id) <= 0) notFound();
   const asset = await getAssetById(Number(id));
   // Lưu ý: KHÔNG lọc employees theo warehouseId ở đây — Employee không có kho
   // riêng, filter theo kho hiện chỉ dựa vào "đang giữ asset nào ở kho đó"
@@ -187,7 +188,7 @@ export default async function AssetDetailPage({
   // hoặc dữ liệu cũ trước khi có tính năng này sẽ là null, không hiện badge.
   const assignmentDaysRemaining = asset.assignmentDueAt
     ? Math.ceil(
-        (asset.assignmentDueAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000)
+        (asset.assignmentDueAt.getTime() - new Date().getTime()) / (24 * 60 * 60 * 1000)
       )
     : null;
 

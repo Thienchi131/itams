@@ -2,7 +2,6 @@ import { loginAction } from "./actions";
 import ClearLoginRemindersFlag from "./ClearLoginRemindersFlag";
 import PasswordInput from "./PasswordInput";
 import ForgotPasswordLink from "./ForgotPasswordLink";
-import GoogleLoginButton from "./GoogleLoginButton";
 import SubmitButton from "../components/SubmitButton";
 import {
   ShieldCheck,
@@ -106,7 +105,7 @@ export default async function LoginPage({
 
           {error && error !== "rate_limited" && (
             <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">
-              Sai username hoặc password
+              Sai email hoặc mật khẩu
             </p>
           )}
 
@@ -156,14 +155,6 @@ export default async function LoginPage({
           >
             Đăng nhập
           </SubmitButton>
-
-          <div className="my-6 flex items-center gap-3 text-xs text-slate-400">
-            <div className="h-px flex-1 bg-slate-200" />
-            hoặc
-            <div className="h-px flex-1 bg-slate-200" />
-          </div>
-
-          <GoogleLoginButton />
 
           <p className="mt-8 flex items-center justify-center gap-1.5 text-xs text-slate-400">
             <Lock size={12} />

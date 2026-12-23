@@ -15,6 +15,8 @@ export default async function EditAssetPage({
 }) {
   const currentUser = await requireLogin();
   const { id } = await params;
+  // id không phải số dương -> 404 thay vì lỗi 500 từ Prisma.
+  if (!/^\d+$/.test(id) || Number(id) <= 0) notFound();
 
   const asset = await prisma.asset.findUnique({
     where: { id: Number(id) },

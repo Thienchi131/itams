@@ -41,6 +41,8 @@ export default function GlobalError({
           <RotateCcw size={16} />
           Thử lại
         </button>
+        {/* Cố ý dùng <a>: tải lại hẳn trang để thoát trạng thái lỗi. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         <a
           href="/"
           className="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100"

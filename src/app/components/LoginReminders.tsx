@@ -30,6 +30,8 @@ export default function LoginReminders({
     if (!hasAny) return;
     if (sessionStorage.getItem(STORAGE_KEY)) return;
     sessionStorage.setItem(STORAGE_KEY, "1");
+    // Có chủ đích: sessionStorage chỉ đọc được sau khi mount (client).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOpen(true);
   }, [hasAny]);
 

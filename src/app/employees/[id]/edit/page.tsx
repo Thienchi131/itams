@@ -17,6 +17,10 @@ export default async function EditEmployeePage({
   await requireRole(["Admin", "IT"]);
 
   const { id } = await params;
+
+  // id không phải số dương -> 404 thay vì lỗi 500 từ Prisma.
+
+  if (!/^\d+$/.test(id) || Number(id) <= 0) notFound();
   const { error } = await searchParams;
   const employee = await getEmployeeById(Number(id));
 

@@ -27,6 +27,10 @@ export default async function EditModelPage({
   await requireRole(["Admin"]);
 
   const { id } = await params;
+
+  // id không phải số dương -> 404 thay vì lỗi 500 từ Prisma.
+
+  if (!/^\d+$/.test(id) || Number(id) <= 0) notFound();
   const { error, q } = await searchParams;
   const backHref = `/models${q ? `?q=${encodeURIComponent(q)}` : ""}`;
 
