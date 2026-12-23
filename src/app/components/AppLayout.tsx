@@ -25,6 +25,7 @@ import {
   PackagePlus,
   Wrench,
   FilePen,
+  ListChecks,
 } from "lucide-react";
 
 import { requireLogin } from "@/modules/auth/auth.service";
@@ -57,6 +58,7 @@ import LoginReminders from "./LoginReminders";
 export default async function AppLayout({
   children,
   hideTopbar = false,
+  hideAlerts = false,
   hero,
 }: {
   children: React.ReactNode;
@@ -65,6 +67,9 @@ export default async function AppLayout({
   // Dashboard tự vẽ banner riêng có chuông thông báo lồng bên trong, nên
   // không cần hàng topbar mặc định (tránh 1 dải trống phía trên banner).
   hideTopbar?: boolean;
+  // Trang "Việc cần làm" của IT đã liệt kê đủ các việc này -> ẩn thẻ nhắc
+  // việc chung cho khỏi trùng (dải khoá đỏ khi hàng order quá hạn vẫn hiện).
+  hideAlerts?: boolean;
 }) {
   const user = await requireLogin();
   const roleName = user.role.name;
@@ -194,7 +199,14 @@ export default async function AppLayout({
         <SidebarNav>
           {canAccessMenu(roleName, "dashboard") && (
             <MenuGroup title="Hôm nay">
-              <AppMenuLink href="/" icon={<Home size={17} />} label="Tổng quan" />
+              {roleName === ROLE_IT ? (
+                <>
+                  <AppMenuLink href="/" icon={<ListChecks size={17} />} label="Việc cần làm" />
+                  <AppMenuLink href="/overview" icon={<Home size={17} />} label="Tổng quan" />
+                </>
+              ) : (
+                <AppMenuLink href="/" icon={<Home size={17} />} label="Tổng quan" exclude={["/overview"]} />
+              )}
             </MenuGroup>
           )}
 
@@ -376,7 +388,7 @@ export default async function AppLayout({
         {hero && <div className="px-4 pt-4 sm:px-5">{hero}</div>}
 
         {/* Nhắc việc: KHÔNG có nút "x" — chỉ tự hết khi đã xử lý xong việc. */}
-        {(needsFollowUpAssets.length > 0 ||
+        {!hideAlerts && (needsFollowUpAssets.length > 0 ||
           pendingTransfers.length > 0 ||
           (purchaseInboxCount > 0 && purchaseOverdueCount === 0) ||
           purchaseNeedsFixCount > 0 ||
